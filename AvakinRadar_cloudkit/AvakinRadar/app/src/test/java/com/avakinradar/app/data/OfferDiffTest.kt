@@ -62,3 +62,28 @@ class OfferDiffTest {
         assertTrue(!OfferDiff.isSuspiciouslyIncomplete(null, old.take(1)))
     }
 }
+
+    @Test fun replacementByDistinctSkuIsNewAndRemovedNotPriceChanged() {
+        val oldCrownsPack = offer(
+            id = "sku-old-crowns",
+            title = "Old Crowns Pack",
+            price = "7,99 €",
+            avacoins = 0
+        ).copy(crowns = 300, avacoins = null)
+        val newBundle = offer(
+            id = "sku-new-bundle",
+            title = "Собранная грация",
+            price = "29,99 €",
+            avacoins = 0
+        ).copy(crowns = 1_045, avacoins = null)
+
+        val changes = OfferDiff.compare(listOf(oldCrownsPack), listOf(newBundle), now = 123L)
+
+        assertEquals(2, changes.size)
+        assertEquals(setOf(ChangeType.NEW, ChangeType.REMOVED), changes.map { it.type }.toSet())
+        assertTrue(changes.none { it.type == ChangeType.PRICE_CHANGED })
+        assertEquals("sku-new-bundle", changes.single { it.type == ChangeType.NEW }.offer.id)
+        assertEquals("sku-old-crowns", changes.single { it.type == ChangeType.REMOVED }.offer.id)
+        assertEquals("7,99 €", changes.single { it.type == ChangeType.REMOVED }.offer.price)
+        assertEquals("29,99 €", changes.single { it.type == ChangeType.NEW }.offer.price)
+    }
