@@ -61,7 +61,6 @@ class OfferDiffTest {
         assertTrue(!OfferDiff.isSuspiciouslyIncomplete(old, old.take(5)))
         assertTrue(!OfferDiff.isSuspiciouslyIncomplete(null, old.take(1)))
     }
-}
 
     @Test fun replacementByDistinctSkuIsNewAndRemovedNotPriceChanged() {
         val oldCrownsPack = offer(
@@ -87,3 +86,4 @@ class OfferDiffTest {
         assertEquals("7,99 €", changes.single { it.type == ChangeType.REMOVED }.offer.price)
         assertEquals("29,99 €", changes.single { it.type == ChangeType.NEW }.offer.price)
     }
+}
