@@ -61,4 +61,37 @@ class OfferDiffTest {
         assertTrue(!OfferDiff.isSuspiciouslyIncomplete(old, old.take(5)))
         assertTrue(!OfferDiff.isSuspiciouslyIncomplete(null, old.take(1)))
     }
+
+    @Test fun replacementByDistinctSkuIsNewAndRemovedNotPriceChanged() {
+        val oldCrownsPack = StoreOffer(
+            id = "sku-old-crowns",
+            title = "Old Crowns Pack",
+            price = "7,99 €",
+            priceCurrency = "EUR",
+            crowns = 300,
+            avacoins = null,
+            url = "https://store.avakin.com/sku-old-crowns",
+            category = OfferCategory.CROWNS
+        )
+        val newBundle = StoreOffer(
+            id = "sku-new-bundle",
+            title = "Собранная грация",
+            price = "29,99 €",
+            priceCurrency = "EUR",
+            crowns = 1_045,
+            avacoins = null,
+            url = "https://store.avakin.com/sku-new-bundle",
+            category = OfferCategory.CURRENCY_BUNDLE
+        )
+
+        val changes = OfferDiff.compare(listOf(oldCrownsPack), listOf(newBundle), now = 123L)
+
+        assertEquals(2, changes.size)
+        assertEquals(setOf(ChangeType.NEW, ChangeType.REMOVED), changes.map { it.type }.toSet())
+        assertTrue(changes.none { it.type == ChangeType.PRICE_CHANGED })
+        assertEquals("sku-new-bundle", changes.single { it.type == ChangeType.NEW }.offer.id)
+        assertEquals("sku-old-crowns", changes.single { it.type == ChangeType.REMOVED }.offer.id)
+        assertEquals("7,99 €", changes.single { it.type == ChangeType.REMOVED }.offer.price)
+        assertEquals("29,99 €", changes.single { it.type == ChangeType.NEW }.offer.price)
+    }
 }
