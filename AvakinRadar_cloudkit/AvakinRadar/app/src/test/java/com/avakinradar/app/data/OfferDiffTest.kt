@@ -63,18 +63,26 @@ class OfferDiffTest {
     }
 
     @Test fun replacementByDistinctSkuIsNewAndRemovedNotPriceChanged() {
-        val oldCrownsPack = offer(
+        val oldCrownsPack = StoreOffer(
             id = "sku-old-crowns",
             title = "Old Crowns Pack",
             price = "7,99 €",
-            avacoins = 0
-        ).copy(crowns = 300, avacoins = null)
-        val newBundle = offer(
+            priceCurrency = "EUR",
+            crowns = 300,
+            avacoins = null,
+            url = "https://store.avakin.com/sku-old-crowns",
+            category = OfferCategory.CROWNS
+        )
+        val newBundle = StoreOffer(
             id = "sku-new-bundle",
             title = "Собранная грация",
             price = "29,99 €",
-            avacoins = 0
-        ).copy(crowns = 1_045, avacoins = null)
+            priceCurrency = "EUR",
+            crowns = 1_045,
+            avacoins = null,
+            url = "https://store.avakin.com/sku-new-bundle",
+            category = OfferCategory.CURRENCY_BUNDLE
+        )
 
         val changes = OfferDiff.compare(listOf(oldCrownsPack), listOf(newBundle), now = 123L)
 
