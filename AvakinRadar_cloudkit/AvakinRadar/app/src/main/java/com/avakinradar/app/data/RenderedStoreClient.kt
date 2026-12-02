@@ -11,6 +11,7 @@ import android.webkit.WebViewClient
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.avakinradar.app.model.StoreOffer
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -143,7 +144,7 @@ class RenderedStoreClient(context: Context) {
 
                         override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
                             if (request?.isForMainFrame == true) {
-                                val message = "Ошибка загрузки страницы WebView (${error?.errorCode ?: "без кода"}): ${error?.description ?: "неизвестная ошибка сети"}."
+                                val message = NetworkErrorMessages.webView(error?.errorCode ?: 0, error?.description?.toString())
                                 onEvent("webview_network_error", message)
                                 finish(null, IOException(message))
                             }
@@ -165,6 +166,12 @@ class RenderedStoreClient(context: Context) {
     } catch (timeout: TimeoutCancellationException) {
         onEvent("timeout", "Проверка превысила лимит ${TIMEOUT_MS / 1000} секунд; отменён только текущий запрос.")
         throw IOException("Каталог не загрузился за ${TIMEOUT_MS / 1000} секунд. Проверьте сеть и Android System WebView.", timeout)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        val message = NetworkErrorMessages.from(error) ?: throw error
+        onEvent("network_dns_error", message)
+        throw IOException(message, error)
     }
 
     private suspend fun probePublicPage(userAgent: String): HttpObservation = withContext(Dispatchers.IO) {
