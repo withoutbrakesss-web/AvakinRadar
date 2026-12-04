@@ -1,6 +1,8 @@
 package com.avakinradar.app.data
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -28,6 +30,7 @@ import kotlin.coroutines.resumeWithException
 /** Reads only the anonymous public storefront and logs each observable stage without page content. */
 class RenderedStoreClient(context: Context) {
     private val appContext = context.applicationContext
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     suspend fun fetchOffers(onEvent: (String, String) -> Unit = { _, _ -> }): List<StoreOffer> = try {
         withTimeout(TIMEOUT_MS) {
@@ -81,7 +84,7 @@ class RenderedStoreClient(context: Context) {
                                 onEvent("parse_failed", message)
                                 finish(null, IOException(message))
                             } else {
-                                webView.postDelayed(::inspectRenderedPage, POLL_INTERVAL_MS)
+                                mainHandler.postDelayed(::inspectRenderedPage, POLL_INTERVAL_MS)
                             }
                         }
                     }
@@ -130,7 +133,7 @@ class RenderedStoreClient(context: Context) {
                         override fun onPageFinished(view: WebView?, url: String?) {
                             if (url?.startsWith("https://store.avakin.com/", ignoreCase = true) == true) {
                                 onEvent("webview_loaded", "Главный документ магазина загружен в WebView; жду отрисовку JavaScript-каталога.")
-                                view?.postDelayed(::inspectRenderedPage, INITIAL_RENDER_WAIT_MS)
+                                mainHandler.postDelayed(::inspectRenderedPage, INITIAL_RENDER_WAIT_MS)
                             }
                         }
 
@@ -152,7 +155,7 @@ class RenderedStoreClient(context: Context) {
                     }
                     onEvent("webview_requested", "Открываю магазин в отдельном WebView-профиле без cookies.")
                     continuation.invokeOnCancellation {
-                        webView.post {
+                        mainHandler.post {
                             if (finished.compareAndSet(false, true)) {
                                 webView.stopLoading()
                                 webView.destroy()
