@@ -4,6 +4,8 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.os.Handler
+import android.os.Looper
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -44,6 +46,10 @@ class RenderedStoreClient(context: Context) {
 
             withContext(Dispatchers.Main.immediate) {
                 suspendCancellableCoroutine { continuation ->
+                    // A WebView created for background monitoring is deliberately not attached to a
+                    // window. View.postDelayed queues work until attachment, so polling must use the
+                    // main looper directly or JavaScript-rendered pages can time out without a poll.
+                    val mainHandler = Handler(Looper.getMainLooper())
                     val webView = WebView(appContext)
                     val finished = AtomicBoolean(false)
                     val startedAt = SystemClock.elapsedRealtime()
@@ -62,6 +68,7 @@ class RenderedStoreClient(context: Context) {
 
                     fun finish(offers: List<StoreOffer>?, error: Throwable?) {
                         if (!finished.compareAndSet(false, true)) return
+                        mainHandler.removeCallbacksAndMessages(null)
                         webView.stopLoading()
                         webView.webViewClient = WebViewClient()
                         webView.destroy()
