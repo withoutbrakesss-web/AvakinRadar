@@ -2,6 +2,8 @@ package com.avakinradar.app.data
 
 import android.content.Context
 import android.os.SystemClock
+import android.os.Handler
+import android.os.Looper
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -11,6 +13,7 @@ import android.webkit.WebViewClient
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.avakinradar.app.model.StoreOffer
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -40,6 +43,10 @@ class RenderedStoreClient(context: Context) {
 
             withContext(Dispatchers.Main.immediate) {
                 suspendCancellableCoroutine { continuation ->
+                    // A WebView created for background monitoring is deliberately not attached to a
+                    // window. View.postDelayed queues work until attachment, so polling must use the
+                    // main looper directly or JavaScript-rendered pages can time out without a poll.
+                    val mainHandler = Handler(Looper.getMainLooper())
                     val webView = WebView(appContext)
                     val finished = AtomicBoolean(false)
                     val startedAt = SystemClock.elapsedRealtime()
@@ -58,6 +65,7 @@ class RenderedStoreClient(context: Context) {
 
                     fun finish(offers: List<StoreOffer>?, error: Throwable?) {
                         if (!finished.compareAndSet(false, true)) return
+                        mainHandler.removeCallbacksAndMessages(null)
                         webView.stopLoading()
                         webView.webViewClient = WebViewClient()
                         webView.destroy()
@@ -80,7 +88,7 @@ class RenderedStoreClient(context: Context) {
                                 onEvent("parse_failed", message)
                                 finish(null, IOException(message))
                             } else {
-                                webView.postDelayed(::inspectRenderedPage, POLL_INTERVAL_MS)
+                                mainHandler.postDelayed(::inspectRenderedPage, POLL_INTERVAL_MS)
                             }
                         }
                     }
@@ -129,7 +137,7 @@ class RenderedStoreClient(context: Context) {
                         override fun onPageFinished(view: WebView?, url: String?) {
                             if (url?.startsWith("https://store.avakin.com/", ignoreCase = true) == true) {
                                 onEvent("webview_loaded", "Главный документ магазина загружен в WebView; жду отрисовку JavaScript-каталога.")
-                                view?.postDelayed(::inspectRenderedPage, INITIAL_RENDER_WAIT_MS)
+                                mainHandler.postDelayed(::inspectRenderedPage, INITIAL_RENDER_WAIT_MS)
                             }
                         }
 
@@ -143,7 +151,7 @@ class RenderedStoreClient(context: Context) {
 
                         override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
                             if (request?.isForMainFrame == true) {
-                                val message = "Ошибка загрузки страницы WebView (${error?.errorCode ?: "без кода"}): ${error?.description ?: "неизвестная ошибка сети"}."
+                                val message = NetworkErrorMessages.webView(error?.errorCode ?: 0, error?.description?.toString())
                                 onEvent("webview_network_error", message)
                                 finish(null, IOException(message))
                             }
@@ -151,7 +159,7 @@ class RenderedStoreClient(context: Context) {
                     }
                     onEvent("webview_requested", "Открываю магазин в отдельном WebView-профиле без cookies.")
                     continuation.invokeOnCancellation {
-                        webView.post {
+                        mainHandler.post {
                             if (finished.compareAndSet(false, true)) {
                                 webView.stopLoading()
                                 webView.destroy()
@@ -165,6 +173,12 @@ class RenderedStoreClient(context: Context) {
     } catch (timeout: TimeoutCancellationException) {
         onEvent("timeout", "Проверка превысила лимит ${TIMEOUT_MS / 1000} секунд; отменён только текущий запрос.")
         throw IOException("Каталог не загрузился за ${TIMEOUT_MS / 1000} секунд. Проверьте сеть и Android System WebView.", timeout)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        val message = NetworkErrorMessages.from(error) ?: throw error
+        onEvent("network_dns_error", message)
+        throw IOException(message, error)
     }
 
     private suspend fun probePublicPage(userAgent: String): HttpObservation = withContext(Dispatchers.IO) {
