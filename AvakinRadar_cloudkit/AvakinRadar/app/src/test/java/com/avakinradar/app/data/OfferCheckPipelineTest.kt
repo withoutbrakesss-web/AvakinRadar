@@ -18,7 +18,8 @@ class OfferCheckPipelineTest {
 
         assertEquals(CheckState.SUCCEEDED, first.summary.state)
         assertEquals(6, first.summary.receivedCount)
-        assertEquals(0, first.summary.newCount) // baseline items are not alert-worthy new offers\n        assertEquals(6, first.summary.unchangedCount) // all baseline cards are known after capture
+        assertEquals(0, first.summary.newCount) // baseline items are not alert-worthy new offers
+        assertEquals(6, first.summary.unchangedCount) // all baseline cards are known after capture
         assertTrue(first.changes.isEmpty()) // baseline must not look like six NEW offers
         assertTrue(store.history.isEmpty()) // and must not pollute offer-change history
         assertTrue(store.lastSummary!!.events.any { it.stage == "baseline_captured" }) // catalog event remains auditable
