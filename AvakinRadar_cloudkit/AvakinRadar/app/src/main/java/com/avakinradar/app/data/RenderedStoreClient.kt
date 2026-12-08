@@ -161,7 +161,12 @@ class RenderedStoreClient(context: Context) {
                     continuation.invokeOnCancellation {
                         mainHandler.post {
                             if (finished.compareAndSet(false, true)) {
+                                // Cancellation can happen while a delayed DOM poll is queued.
+                                // Clear it before destroying the unattached WebView so no callback
+                                // can inspect a destroyed instance after WorkManager stops the job.
+                                mainHandler.removeCallbacksAndMessages(null)
                                 webView.stopLoading()
+                                webView.webViewClient = WebViewClient()
                                 webView.destroy()
                             }
                         }
