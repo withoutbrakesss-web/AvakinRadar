@@ -9,6 +9,13 @@ on:
       - "AvakinRadar_cloudkit/AvakinRadar/build.gradle.kts"
       - "AvakinRadar_cloudkit/AvakinRadar/settings.gradle.kts"
       - ".github/workflows/live-store-emulator.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "AvakinRadar_cloudkit/AvakinRadar/app/**"
+      - "AvakinRadar_cloudkit/AvakinRadar/build.gradle.kts"
+      - "AvakinRadar_cloudkit/AvakinRadar/settings.gradle.kts"
+      - ".github/workflows/live-store-emulator.yml"
 
 permissions:
   contents: read
