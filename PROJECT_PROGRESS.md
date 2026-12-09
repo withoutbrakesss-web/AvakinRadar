@@ -23,3 +23,28 @@
 
 ## Constraints
 Only the anonymous public store is observed. Do not authenticate, collect personal data, probe private APIs, bypass anti-bot/access controls, or perform purchase actions.
+
+
+## 2026-12-09 — Xiaomi 14T Pro field report and portrait diagnostics
+
+### Confirmed on physical device
+- User tested the APK from Android workflow run #119 / PR #12. Offer overview still displays 50 offers and a successful scan; baseline comparison reports 50 unchanged on the captured successful check.
+- Store tab remains unusable in portrait: desktop-like category sidebar and product columns are squeezed into narrow widths. Therefore removal of the injected viewport/body width mutation alone did not fix the issue.
+- Manual monitor attempt still intermittently ends as Android-stopped/cancelled before a result; a subsequent attempt can succeed. Last-good snapshot remains visible after failure.
+
+### CI evidence
+- Android unit-test + debug APK job for run #119 succeeded; artifact ID 16279480444, SHA-256 6d0a3237ed619df3f4da4bc11488e3f921b150be627c6e8d5f3b2c5a2cea433c.
+- Separate live public catalog emulator job failed because the GitHub-hosted runner never brought up emulator-5554 (adb: device 'emulator-5554' not found, then Timeout waiting for emulator to boot). This is runner infrastructure failure, not a storefront assertion. No emulator result artifact was produced.
+
+### Current diagnostic change — PR #13
+- Added a compact, read-only WebView diagnostic line after the official storefront page finishes loading.
+- Captures innerWidth, outerWidth, screen.width, document client/scroll widths, DPR, existing viewport meta, and WebView user-agent.
+- Does not rewrite the official page DOM, viewport, CSS, cookies, or account state.
+- Next device observation should use this data to distinguish bad viewport metadata, desktop breakpoint selection, UA behavior, and host WebView sizing before choosing a rendering change.
+
+### Next
+1. Verify PR #13 Android CI and APK artifact.
+2. Install diagnostic APK on Xiaomi 14T Pro and capture the diagnostic line while the Store tab is squeezed.
+3. Based on measured widths/viewport/UA, make one targeted WebView configuration change and add a regression check; do not guess by injecting arbitrary CSS.
+4. Separately inspect the manual WorkManager cancellation timeline and Android stop reason; do not conflate system cancellation with DNS or parser errors.
+5. Re-run physical portrait and manual-monitor tests before marking either issue fixed.
