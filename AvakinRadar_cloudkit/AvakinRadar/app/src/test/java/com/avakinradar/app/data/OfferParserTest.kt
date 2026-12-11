@@ -129,4 +129,30 @@ class OfferParserTest {
         assertNotNull(result.error)
     }
 
+
+    @Test fun rejectsCardWhenPriceBlockContainsAmbiguousOldAndCurrentPrices() {
+        val validCards = (1..6).joinToString("") { i ->
+            """<article class="avsp-card" data-sku="valid-$i" aria-label="Valid Pack $i">
+              <div class="avsp-name"><bdi>Valid Pack $i</bdi></div>
+              <div class="avsp-artbox">500 Crowns</div>
+              <div class="avsp-act">€7.99</div>
+            </article>"""
+        }
+        val html = """
+            <html><body>
+              <article class="avsp-card" data-sku="ambiguous" aria-label="Ambiguous Crowns Pack">
+                <div class="avsp-name"><bdi>Ambiguous Crowns Pack</bdi></div>
+                <div class="avsp-artbox">500 Crowns</div>
+                <div class="avsp-act"><del>€29.99</del><strong>€7.99</strong></div>
+              </article>
+              $validCards
+            </body></html>
+        """.trimIndent()
+
+        val result = OfferParser.parse(html)
+
+        assertNull(result.offers.firstOrNull { it.id == "ambiguous" })
+        assertEquals(6, result.offers.size)
+    }
+
 }
