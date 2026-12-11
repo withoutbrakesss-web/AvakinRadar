@@ -242,8 +242,18 @@ object OfferParser {
 
     private fun hasPrice(text: String): Boolean = leadingPriceRegex.containsMatchIn(text) || trailingPriceRegex.containsMatchIn(text)
 
-    private fun findPrice(text: String): String? =
-        (leadingPriceRegex.findAll(text).lastOrNull() ?: trailingPriceRegex.findAll(text).lastOrNull())?.value?.let(::clean)
+    /**
+     * Return a price only when the text contains one distinct currency amount.
+     * If a tile exposes both a struck-through price and a current price without
+     * an explicit semantic current-price marker, fail closed instead of guessing.
+     */
+    private fun findPrice(text: String): String? {
+        val matches = (leadingPriceRegex.findAll(text).map { clean(it.value) } +
+            trailingPriceRegex.findAll(text).map { clean(it.value) })
+            .distinctBy { it.replace(Regex("\\s+"), "").lowercase(Locale.ROOT) }
+            .toList()
+        return matches.singleOrNull()
+    }
 
     private fun priority(category: OfferCategory): Int = when (category) {
         OfferCategory.CURRENCY_BUNDLE -> 0

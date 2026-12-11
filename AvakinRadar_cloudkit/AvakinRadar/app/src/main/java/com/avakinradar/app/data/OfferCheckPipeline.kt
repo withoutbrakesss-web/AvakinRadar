@@ -77,10 +77,15 @@ class OfferCheckPipeline(
                 unchangedCount = unchanged,
                 workId = workId
             )
+            if (isBaseline) {
+                store.appendEvent(CheckEvent(timestamp, "baseline_captured", "Первый каталог сохранён как базовый снимок: ${current.size} предложений. Уведомления о новых карточках не создаются."))
+            }
             store.appendEvent(CheckEvent(timestamp, "comparison_completed", "Сравнение завершено: новых $added, изменённых $changed, исчезнувших $removed."))
             onPhase("Сохраняю ${current.size} предложений…")
-            store.saveSuccess(current, changes, summary)
-            OfferCheckOutcome(summary, changes)
+            // Never persist or publish synthetic NEW changes from the first snapshot.
+            val persistedChanges = if (isBaseline) emptyList() else changes
+            store.saveSuccess(current, persistedChanges, summary)
+            OfferCheckOutcome(summary, persistedChanges)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
