@@ -185,6 +185,7 @@ private fun RadarApp(onEnableMonitoring: () -> Unit) {
     val settings = remember(revision) { repository.settings() }
     val offers = remember(revision) { repository.loadOffers().orEmpty() }
     val history = remember(revision) { repository.history() }
+    val checkHistory = remember(revision) { repository.checkHistory() }
     val status = remember(revision) { repository.status() }
 
     LaunchedEffect(status.lastCheck?.checkedAt, status.lastCheck?.state, checkRunning) {
@@ -271,7 +272,7 @@ private fun RadarApp(onEnableMonitoring: () -> Unit) {
                         },
                         onOpenOffer = { url -> requestedStoreUrl = url; storeError = null; selectedTab = 3 }
                     )
-                    1 -> HistoryScreen(history, onOpenOffer = { url -> requestedStoreUrl = url; storeError = null; selectedTab = 3 })
+                    1 -> HistoryScreen(history, checkHistory, onOpenOffer = { url -> requestedStoreUrl = url; storeError = null; selectedTab = 3 })
                     2 -> SettingsScreen(settings, onSettingsChange = ::updateSettings, onOpenStore = { requestedStoreUrl = "https://store.avakin.com/"; storeError = null; selectedTab = 3 })
                     else -> StoreScreen(webView, requestedStoreUrl, storeLoading, storeError, onBack = { selectedTab = 0 })
                 }
@@ -461,15 +462,35 @@ private fun OfferCard(offer: StoreOffer, onOpen: () -> Unit) {
 }
 
 @Composable
-private fun HistoryScreen(changes: List<OfferChange>, onOpenOffer: (String) -> Unit) {
+private fun HistoryScreen(
+    changes: List<OfferChange>,
+    checks: List<CheckSummary>,
+    onOpenOffer: (String) -> Unit
+) {
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        item { Text("История изменений", color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge) }
-        if (changes.isEmpty()) {
+        item { Text("История каталога", color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge) }
+        if (checks.isEmpty() && changes.isEmpty()) {
             item {
                 Card(colors = CardDefaults.cardColors(containerColor = CardColor)) {
-                    Text("Записей пока нет. Первый успешный снимок станет базой для сравнения и не создаст искусственных уведомлений.", Modifier.padding(16.dp), color = Color.LightGray)
+                    Text("Записей пока нет. Первый успешный снимок появится здесь как базовый каталог без искусственных уведомлений.", Modifier.padding(16.dp), color = Color.LightGray)
                 }
             }
+        }
+        items(checks, key = { "check-${it.checkedAt}" }) { check ->
+            val isBaseline = check.events.any { it.stage == "baseline_captured" }
+            Card(colors = CardDefaults.cardColors(containerColor = CardColor), shape = RoundedCornerShape(16.dp)) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text(if (isBaseline) "Базовый каталог" else "Успешное обновление каталога", color = Blue, style = MaterialTheme.typography.labelMedium)
+                    Text("${check.receivedCount} предложений · ${formatTime(check.checkedAt)}", color = Color.White, fontWeight = FontWeight.SemiBold)
+                    Text("Новых: ${check.newCount} · изменено: ${check.changedCount} · исчезло: ${check.removedCount} · без изменений: ${check.unchangedCount}", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                    check.events.firstOrNull { it.stage == "baseline_captured" }?.let {
+                        Text(it.message, color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        }
+        if (changes.isNotEmpty()) {
+            item { Text("Изменения предложений", color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp)) }
         }
         items(changes, key = { "${it.detectedAt}-${it.type}-${it.offer.id}" }) { change ->
             Card(colors = CardDefaults.cardColors(containerColor = CardColor), shape = RoundedCornerShape(16.dp)) {
