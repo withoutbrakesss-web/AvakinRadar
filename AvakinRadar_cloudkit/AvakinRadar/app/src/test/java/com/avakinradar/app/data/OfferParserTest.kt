@@ -111,4 +111,22 @@ class OfferParserTest {
         assertEquals("USD", offer.priceCurrency)
         assertEquals("14,99 US$", offer.price)
     }
+    @Test fun adventCalendarGiftTilesWithoutPurchasePriceAreNotOffers() {
+        val html = """
+            <html><body>
+              <nav><a>Адвент-календарь</a></nav>
+              <section class="advent-calendar">
+                <article><h3>1</h3><img src="https://cdn.example.test/gift-1.png"><button>Открыть</button><time>1 д. 23 ч</time></article>
+                <article><h3>2</h3><img src="https://cdn.example.test/gift-2.png"><button>Открыть</button><time>1 д. 23 ч</time></article>
+                <article><h3>3</h3><img src="https://cdn.example.test/gift-3.png"><time>3 дек.</time></article>
+              </section>
+            </body></html>
+        """.trimIndent()
+
+        val result = OfferParser.parse(html)
+
+        assertTrue(result.offers.isEmpty())
+        assertNotNull(result.error)
+    }
+
 }

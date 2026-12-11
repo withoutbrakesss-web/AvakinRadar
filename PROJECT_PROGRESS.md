@@ -23,3 +23,24 @@
 
 ## Constraints
 Only the anonymous public store is observed. Do not authenticate, collect personal data, probe private APIs, bypass anti-bot/access controls, or perform purchase actions.
+
+
+## 2026-12-11 — integrated candidate verification and diagnostic wiring
+
+### Verified GitHub Actions state
+- Candidate branch: `fix/portrait-store-responsive-integrated`, commit before diagnostics: `5e95f909aedc677156df07375c2dd235c25cc001`.
+- Android unit tests + debug APK job succeeded (run `48777849391`). Artifact `AvakinRadar-debug-APK`, artifact ID `16518098698`, size 17,604,013 bytes, SHA-256 `e249b00662497bccf424bf3dcdb174e29ccd5e0438892554c2e170ec3c34a402`.
+- Separate live public catalog emulator job failed at emulator infrastructure/device availability; no live catalog pass is claimed.
+- Important integration finding: the diagnostic implementation from branch `diagnose/store-portrait-viewport` was not present in the newer integrated candidate branch. The prior candidate APK therefore did not contain the on-screen viewport diagnostic despite the separate PR #13 existing.
+
+### Corrective integration
+- On 2026-12-11, copied the read-only diagnostic state, callback, Store screen line, and viewport measurement script into the integrated candidate branch in commit `6ee047cf6c2364eb8eb406f47c772a3f6da482bd`.
+- Captured values: `innerWidth`, `outerWidth`, `screen.width`, document `clientWidth` / `scrollWidth`, DPR, viewport meta content, and navigator User-Agent.
+- The script only reads page values; it does not change DOM, CSS, viewport, cookies, account state, or navigation.
+- Android CI for this new commit is pending at the time of this log update. Do not distribute the earlier artifact as the diagnostic build.
+
+### Next
+1. Verify Android CI and download artifact for commit `6ee047c` (or its subsequent commit if progress-log update triggers a newer build).
+2. Install only that diagnostic build on Xiaomi 14T Pro and photograph the Store screen including the diagnostic line.
+3. Use measured values to select one targeted WebView setting change; retain official storefront responsiveness and navigation safety.
+4. Investigate WorkManager cancellation separately with persisted stop-reason and attempt timeline; do not convert cancellation into an undifferentiated network/parser error.

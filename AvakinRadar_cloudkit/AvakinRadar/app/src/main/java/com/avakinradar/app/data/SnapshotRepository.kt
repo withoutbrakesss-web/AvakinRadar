@@ -72,6 +72,17 @@ class SnapshotRepository(context: Context) : OfferSnapshotStore {
         }.getOrDefault(emptyList())
     }
 
+    /** Successful catalog snapshots are a separate timeline from individual offer changes. */
+    fun checkHistory(limit: Int = 100): List<CheckSummary> {
+        val raw = preferences.getString(KEY_CHECK_HISTORY, "[]") ?: "[]"
+        return runCatching {
+            val array = JSONArray(raw)
+            (0 until array.length()).mapNotNull { index ->
+                array.optJSONObject(index)?.toString()?.let(::decodeCheckSummary)
+            }.sortedByDescending { it.checkedAt }.take(limit)
+        }.getOrDefault(emptyList())
+    }
+
     override fun beginCheck(timestamp: Long, workId: String?) {
         val existing = status().lastCheck
         if (existing?.state == CheckState.RUNNING && existing.workId == workId) return
@@ -101,9 +112,12 @@ class SnapshotRepository(context: Context) : OfferSnapshotStore {
         val historyJson = JSONArray().apply { nextHistory.forEach { put(it) } }
         val savedEvent = CheckEvent(summary.checkedAt, "result_saved", "Снимок из ${offers.size} карточек и статистика сохранены.")
         val latest = summary.copy(events = (status().lastCheck?.events.orEmpty() + summary.events + savedEvent).distinctBy { "${it.timestamp}:${it.stage}" }.takeLast(MAX_CHECK_EVENTS))
+        val nextCheckHistory = (listOf(latest) + checkHistory(100)).distinctBy { it.checkedAt }.take(100)
+        val checkHistoryJson = JSONArray().apply { nextCheckHistory.forEach { put(encodeCheckSummary(it)) } }
         preferences.edit()
             .putString(KEY_SNAPSHOT, snapshot.toString())
             .putString(KEY_HISTORY, historyJson.toString())
+            .putString(KEY_CHECK_HISTORY, checkHistoryJson.toString())
             .putLong(KEY_LAST_CHECKED, summary.checkedAt)
             .putLong(KEY_LAST_SUCCESS, summary.checkedAt)
             .putString(KEY_LAST_RESULT, encodeCheckSummary(latest).toString())
@@ -131,6 +145,7 @@ class SnapshotRepository(context: Context) : OfferSnapshotStore {
         const val KEY_INTERVAL = "interval_hours"
         const val KEY_SNAPSHOT = "offer_snapshot"
         const val KEY_HISTORY = "offer_history"
+        const val KEY_CHECK_HISTORY = "successful_check_history"
         const val KEY_LAST_CHECKED = "last_checked"
         const val KEY_LAST_SUCCESS = "last_success"
         const val KEY_LAST_ERROR = "last_error"
@@ -139,7 +154,7 @@ class SnapshotRepository(context: Context) : OfferSnapshotStore {
     }
 }
 
-private fun encodeCheckSummary(value: CheckSummary) = JSONObject().apply {
+internal fun encodeCheckSummary(value: CheckSummary) = JSONObject().apply {
     put("checkedAt", value.checkedAt)
     put("state", value.state.name)
     put("receivedCount", value.receivedCount)
@@ -152,7 +167,7 @@ private fun encodeCheckSummary(value: CheckSummary) = JSONObject().apply {
     put("events", JSONArray().apply { value.events.forEach { event -> put(JSONObject().apply { put("timestamp", event.timestamp); put("stage", event.stage); put("message", event.message) }) } })
 }
 
-private fun decodeCheckSummary(raw: String): CheckSummary? = runCatching {
+internal fun decodeCheckSummary(raw: String): CheckSummary? = runCatching {
     val json = JSONObject(raw)
     CheckSummary(
         checkedAt = json.getLong("checkedAt"),
