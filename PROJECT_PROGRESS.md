@@ -23,3 +23,22 @@
 
 ## Constraints
 Only the anonymous public store is observed. Do not authenticate, collect personal data, probe private APIs, bypass anti-bot/access controls, or perform purchase actions.
+
+## 2026-12-14 — Xiaomi 14T Pro field-test findings and follow-up diagnostics
+
+### User field test (APK from integrated candidate, run 48839792034)
+- First successful baseline: 55 public offers saved at 2026-12-14 05:46 local device time; history shows 0 new / 0 changed / 0 removed / 55 unchanged. This is expected for a first baseline and confirms the snapshot/history UI is working.
+- A subsequent manual check was initially stopped before a result; UI showed WorkManager ENQUEUED, attempt 2, stop reason presented as “user or system”. A retry later completed successfully. Previous correct snapshot remained available. This is intermittent worker cancellation, not a catalog/parser failure established by the screenshots.
+- Store tab still has severely narrow product columns and a large left category rail on the 376 CSS-pixel viewport.
+- Read-only diagnostics from device: innerWidth=375, outerWidth=376, screen.width=376, documentElement.clientWidth=375, scrollWidth=375, DPR=3.25; viewport meta is width=device-width,initial-scale=1,maximum-scale=1,shrink-to-fit=no,viewport-fit=cover. This rules out a simple oversized document/WebView viewport as the cause. The actual store layout internal container/grid/sidebar sizing needs inspection.
+
+### Follow-up code on branch diagnose/store-layout-workmanager-stopreason
+- Improved Store-tab diagnostics: the JS callback now returns an object (not a JSON-stringified string), so Android displays readable JSON; additionally records common responsive media-query matches and geometry/computed layout of visible main/aside/nav/product/card/catalog/category/offer elements. Read-only only; no CSS/DOM modification.
+- Worker cancellation now persists Android numeric stop reason, WorkManager runAttemptCount and isStopped state in the failure summary and event timeline (API 31+ stop reason; older versions record -1).
+- No WebView scaling/CSS fix has been applied yet: current measurements show the viewport is already mobile-sized. Next fix must be based on the new internal element geometry.
+- No APK from this follow-up branch is claimed yet; CI must pass before any test build is offered.
+
+### Next
+1. Confirm Kotlin/Android CI on the follow-up branch.
+2. If CI passes, test diagnostic build on Xiaomi and inspect the element geometry report to identify the narrow sidebar/grid container and relevant responsive breakpoint.
+3. Use the actual stop-reason code and attempt timeline to determine why the first manual worker is cancelled. Only then change scheduling policy; preserve the last valid snapshot on cancellation.
