@@ -37,13 +37,15 @@ class MonitorWorker(context: Context, parameters: WorkerParameters) : CoroutineW
             Result.success()
         } catch (cancelled: CancellationException) {
             val stoppedAt = System.currentTimeMillis()
+            val stopReason = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) getStopReason() else -1
+            val stopDescription = "WorkManager остановил задачу: stopReason=$stopReason, runAttemptCount=$runAttemptCount, isStopped=$isStopped."
             repository.saveFailure(CheckSummary(
                 checkedAt = stoppedAt,
                 state = CheckState.FAILED,
-                error = "Задача проверки была остановлена Android до получения результата. Попробуйте запустить её ещё раз.",
+                error = "$stopDescription Попробуйте запустить проверку ещё раз.",
                 workId = id.toString()
             ))
-            repository.appendEvent(CheckEvent(stoppedAt, "worker_stopped", "WorkManager отменил выполнение до сохранения результата."))
+            repository.appendEvent(CheckEvent(stoppedAt, "worker_stopped", stopDescription))
             throw cancelled
         } catch (error: Exception) {
             // This covers persistence/worker-level errors that happened outside the pipeline.
