@@ -640,7 +640,26 @@ private fun configureWebView(context: Context, webView: WebView, onLoading: (Boo
             // Read-only measurements: do not modify the official storefront DOM or CSS.
             onLoading(false)
             if (url?.startsWith("https://store.avakin.com/", ignoreCase = true) == true) {
-                view?.evaluateJavascript("""(function(){var m=document.querySelector('meta[name="viewport"]');return JSON.stringify({innerWidth:innerWidth,outerWidth:outerWidth,screenWidth:screen.width,clientWidth:document.documentElement.clientWidth,scrollWidth:document.documentElement.scrollWidth,devicePixelRatio:devicePixelRatio,viewport:m?m.content:"(missing)",userAgent:navigator.userAgent});})()""") { raw -> onDiagnostics("WebView: $raw") }
+                view?.evaluateJavascript("""(function(){
+                    var d=document.documentElement;
+                    var m=document.querySelector('meta[name="viewport"]');
+                    var queries=[480,600,768,900,1024,1200].map(function(w){return w+":"+matchMedia("(max-width:"+w+"px)").matches;});
+                    var candidates=Array.from(document.querySelectorAll("main,aside,nav,[class*='product'],[class*='card'],[class*='catalog'],[class*='category'],[class*='offer']"))
+                      .slice(0,250).map(function(el){
+                        var r=el.getBoundingClientRect(),s=getComputedStyle(el);
+                        return {tag:el.tagName.toLowerCase(),className:(typeof el.className==="string"?el.className:"").slice(0,72),
+                          width:Math.round(r.width),height:Math.round(r.height),display:s.display,
+                          grid:s.gridTemplateColumns,flex:s.flexDirection,overflowX:s.overflowX};
+                      }).filter(function(x){return x.width>0&&x.height>0;})
+                      .sort(function(a,b){return (b.width*b.height)-(a.width*a.height);}).slice(0,14);
+                    return {innerWidth:innerWidth,outerWidth:outerWidth,screenWidth:screen.width,
+                      clientWidth:d.clientWidth,scrollWidth:d.scrollWidth,devicePixelRatio:devicePixelRatio,
+                      viewport:m?m.content:"(missing)",mediaQueries:queries,bodyWidth:Math.round(document.body.getBoundingClientRect().width),
+                      candidates:candidates,userAgent:navigator.userAgent};
+                })()""") { raw ->
+                    val pretty = runCatching { org.json.JSONObject(raw).toString(2) }.getOrElse { raw }
+                    onDiagnostics("WebView layout diagnostics:\\n$pretty")
+                }
             }
         }
 
