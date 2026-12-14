@@ -242,8 +242,39 @@ object OfferParser {
 
     private fun hasPrice(text: String): Boolean = leadingPriceRegex.containsMatchIn(text) || trailingPriceRegex.containsMatchIn(text)
 
-    private fun findPrice(text: String): String? =
-        (leadingPriceRegex.findAll(text).lastOrNull() ?: trailingPriceRegex.findAll(text).lastOrNull())?.value?.let(::clean)
+    /**
+     * Return a price only when the text contains one distinct currency amount.
+     * If a tile exposes both a struck-through price and a current price without
+     * an explicit semantic current-price marker, fail closed instead of guessing.
+     */
+    private fun findPrice(text: String): String? {
+        // The same rendered price can match both regexes (for example "$29.99").
+        // Deduplicate by semantic currency + normalized numeric amount, not token spelling.
+        val matches = (leadingPriceRegex.findAll(text).map { clean(it.value) } +
+            trailingPriceRegex.findAll(text).map { clean(it.value) })
+            .distinctBy(::priceIdentity)
+            .toList()
+        return matches.singleOrNull()
+    }
+
+    private fun priceIdentity(token: String): String {
+        val amount = Regex("[0-9][0-9.,]*").find(token)?.value.orEmpty()
+        val normalizedAmount = when {
+            amount.contains('.') && amount.contains(',') -> amount.replace(",", "")
+            amount.count { it == ',' } == 1 && amount.substringAfter(',').length in 1..2 ->
+                amount.replace(',', '.')
+            else -> amount.replace(",", "")
+        }.toBigDecimalOrNull()?.stripTrailingZeros()?.toPlainString() ?: amount
+        val currency = when {
+            token.contains("€") || token.contains(Regex("(?i)\\bEUR\\b")) -> "EUR"
+            token.contains("£") || token.contains(Regex("(?i)\\bGBP\\b")) -> "GBP"
+            token.contains("¥") || token.contains(Regex("(?i)\\bJPY\\b")) -> "JPY"
+            token.contains("₽") || token.contains(Regex("(?i)\\bRUB\\b")) -> "RUB"
+            token.contains("$") || token.contains(Regex("(?i)\\bUSD\\b")) || token.contains(Regex("(?i)\\bCAD\\b")) || token.contains(Regex("(?i)\\bAUD\\b")) -> currencyCode(token).orEmpty()
+            else -> ""
+        }
+        return "$currency:$normalizedAmount"
+    }
 
     private fun priority(category: OfferCategory): Int = when (category) {
         OfferCategory.CURRENCY_BUNDLE -> 0

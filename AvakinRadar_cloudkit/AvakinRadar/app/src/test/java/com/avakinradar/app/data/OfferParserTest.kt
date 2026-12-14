@@ -111,4 +111,48 @@ class OfferParserTest {
         assertEquals("USD", offer.priceCurrency)
         assertEquals("14,99 US$", offer.price)
     }
+    @Test fun adventCalendarGiftTilesWithoutPurchasePriceAreNotOffers() {
+        val html = """
+            <html><body>
+              <nav><a>Адвент-календарь</a></nav>
+              <section class="advent-calendar">
+                <article><h3>1</h3><img src="https://cdn.example.test/gift-1.png"><button>Открыть</button><time>1 д. 23 ч</time></article>
+                <article><h3>2</h3><img src="https://cdn.example.test/gift-2.png"><button>Открыть</button><time>1 д. 23 ч</time></article>
+                <article><h3>3</h3><img src="https://cdn.example.test/gift-3.png"><time>3 дек.</time></article>
+              </section>
+            </body></html>
+        """.trimIndent()
+
+        val result = OfferParser.parse(html)
+
+        assertTrue(result.offers.isEmpty())
+        assertNotNull(result.error)
+    }
+
+
+    @Test fun rejectsCardWhenPriceBlockContainsAmbiguousOldAndCurrentPrices() {
+        val validCards = (1..6).joinToString("") { i ->
+            """<article class="avsp-card" data-sku="valid-$i" aria-label="Valid Pack $i">
+              <div class="avsp-name"><bdi>Valid Pack $i</bdi></div>
+              <div class="avsp-artbox">500 Crowns</div>
+              <div class="avsp-act">€7.99</div>
+            </article>"""
+        }
+        val html = """
+            <html><body>
+              <article class="avsp-card" data-sku="ambiguous" aria-label="Ambiguous Crowns Pack">
+                <div class="avsp-name"><bdi>Ambiguous Crowns Pack</bdi></div>
+                <div class="avsp-artbox">500 Crowns</div>
+                <div class="avsp-act"><del>€29.99</del><strong>€7.99</strong></div>
+              </article>
+              $validCards
+            </body></html>
+        """.trimIndent()
+
+        val result = OfferParser.parse(html)
+
+        assertNull(result.offers.firstOrNull { it.id == "ambiguous" })
+        assertEquals(6, result.offers.size)
+    }
+
 }

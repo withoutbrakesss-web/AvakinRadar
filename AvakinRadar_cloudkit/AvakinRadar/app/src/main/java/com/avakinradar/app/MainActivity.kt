@@ -94,6 +94,7 @@ private fun RadarApp(onEnableMonitoring: () -> Unit) {
     var revision by remember { mutableIntStateOf(0) }
     var storeLoading by remember { mutableStateOf(false) }
     var storeError by remember { mutableStateOf<String?>(null) }
+    var storeDiagnostics by remember { mutableStateOf<String?>(null) }
     var checkRunning by remember { mutableStateOf(false) }
     var checkPhase by remember { mutableStateOf("") }
     var terminalWorkMessage by remember { mutableStateOf<String?>(null) }
@@ -111,7 +112,7 @@ private fun RadarApp(onEnableMonitoring: () -> Unit) {
         onDispose { repository.preferences.unregisterOnSharedPreferenceChangeListener(listener) }
     }
     DisposableEffect(webView) {
-        configureWebView(context, webView, { storeLoading = it }, { storeError = it })
+        configureWebView(context, webView, { storeLoading = it }, { storeError = it }, { storeDiagnostics = it })
         onDispose {
             webView.stopLoading()
             webView.webChromeClient = null
@@ -273,7 +274,7 @@ private fun RadarApp(onEnableMonitoring: () -> Unit) {
                     )
                     1 -> HistoryScreen(history, onOpenOffer = { url -> requestedStoreUrl = url; storeError = null; selectedTab = 3 })
                     2 -> SettingsScreen(settings, onSettingsChange = ::updateSettings, onOpenStore = { requestedStoreUrl = "https://store.avakin.com/"; storeError = null; selectedTab = 3 })
-                    else -> StoreScreen(webView, requestedStoreUrl, storeLoading, storeError, onBack = { selectedTab = 0 })
+                    else -> StoreScreen(webView, requestedStoreUrl, storeLoading, storeError, storeDiagnostics, onBack = { selectedTab = 0 })
                 }
             }
         }
@@ -536,13 +537,16 @@ private fun SettingSwitch(title: String, checked: Boolean, onCheckedChange: (Boo
 }
 
 @Composable
-private fun StoreScreen(webView: WebView, url: String, loading: Boolean, error: String?, onBack: () -> Unit) {
+private fun StoreScreen(webView: WebView, url: String, loading: Boolean, error: String?, diagnostics: String?, onBack: () -> Unit) {
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().background(CardColor), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Назад", tint = Color.White) }
             Text("Магазин Avakin", color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
             if (loading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = Violet)
             IconButton(onClick = { webView.reload() }) { Icon(Icons.Default.Refresh, contentDescription = "Обновить", tint = Color.White) }
+        }
+        if (diagnostics != null) {
+            Text(diagnostics, color = Color.LightGray, style = MaterialTheme.typography.labelSmall, modifier = Modifier.fillMaxWidth().background(Color(0xFF25243A)).padding(horizontal = 10.dp, vertical = 6.dp))
         }
         Box(Modifier.fillMaxSize()) {
             AndroidView(
@@ -563,7 +567,7 @@ private fun StoreScreen(webView: WebView, url: String, loading: Boolean, error: 
     }
 }
 
-private fun configureWebView(context: Context, webView: WebView, onLoading: (Boolean) -> Unit, onError: (String?) -> Unit) {
+private fun configureWebView(context: Context, webView: WebView, onLoading: (Boolean) -> Unit, onError: (String?) -> Unit, onDiagnostics: (String) -> Unit) {
     webView.settings.javaScriptEnabled = true
     webView.settings.domStorageEnabled = true
     webView.settings.javaScriptCanOpenWindowsAutomatically = false
@@ -614,7 +618,8 @@ private fun configureWebView(context: Context, webView: WebView, onLoading: (Boo
         override fun onPageFinished(view: WebView?, url: String?) {
             onLoading(false)
             if (url?.startsWith("https://store.avakin.com/", ignoreCase = true) == true) {
-                view?.evaluateJavascript("""(function(){var m=document.querySelector('meta[name=viewport]');if(!m){m=document.createElement('meta');m.name='viewport';document.head.appendChild(m);}m.content='width=device-width, initial-scale=1, maximum-scale=5, user-scalable=yes, viewport-fit=cover';document.documentElement.style.width='100%';document.documentElement.style.maxWidth='100vw';document.body.style.width='100%';document.body.style.maxWidth='100vw';})()""", null)
+                // Read-only: inspect viewport metrics without modifying the official page.
+                view?.evaluateJavascript("""(function(){var m=document.querySelector('meta[name="viewport"]');return JSON.stringify({innerWidth:innerWidth,outerWidth:outerWidth,screenWidth:screen.width,clientWidth:document.documentElement.clientWidth,scrollWidth:document.documentElement.scrollWidth,devicePixelRatio:devicePixelRatio,viewport:m?m.content:"(missing)",userAgent:navigator.userAgent});})()""") { raw -> onDiagnostics("WebView: $raw") }
             }
         }
 
