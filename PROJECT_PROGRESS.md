@@ -42,3 +42,12 @@ Only the anonymous public store is observed. Do not authenticate, collect person
 1. Confirm Kotlin/Android CI on the follow-up branch.
 2. If CI passes, test diagnostic build on Xiaomi and inspect the element geometry report to identify the narrow sidebar/grid container and relevant responsive breakpoint.
 3. Use the actual stop-reason code and attempt timeline to determine why the first manual worker is cancelled. Only then change scheduling policy; preserve the last valid snapshot on cancellation.
+
+## 2026-12-15 — cancellation diagnostic persistence hardening
+
+- Updated `MonitorWorker` cancellation handling on the diagnostic branch.
+- Stop reason, attempt count, failure summary, and event append are now attempted inside `withContext(NonCancellable)`, bounded by `withTimeoutOrNull(3_000L)`.
+- The original `CancellationException` is rethrown after the bounded diagnostic attempt; a slow/failing persistence operation cannot indefinitely hold the worker or replace the original cancellation.
+- Commit: `4c1753e075b8bafc419580b13097c0a1303161bd`.
+- Validation: source change committed; CI for this new HEAD has not yet been observed. No APK is claimed.
+- Remaining: branch is still diverged from its PR base; reconcile/rebase before relying on PR checks. Then run Android unit tests/build and review cancellation persistence behavior.
