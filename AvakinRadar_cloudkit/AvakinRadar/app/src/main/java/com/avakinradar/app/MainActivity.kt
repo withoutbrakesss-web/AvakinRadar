@@ -559,6 +559,7 @@ private fun SettingSwitch(title: String, checked: Boolean, onCheckedChange: (Boo
 
 @Composable
 private fun StoreScreen(webView: WebView, url: String, loading: Boolean, error: String?, diagnostics: String?, onBack: () -> Unit) {
+    var showDiagnostics by remember(diagnostics) { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().background(CardColor), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Назад", tint = Color.White) }
@@ -567,7 +568,23 @@ private fun StoreScreen(webView: WebView, url: String, loading: Boolean, error: 
             IconButton(onClick = { webView.reload() }) { Icon(Icons.Default.Refresh, contentDescription = "Обновить", tint = Color.White) }
         }
         if (diagnostics != null) {
-            Text(diagnostics, color = Color.LightGray, style = MaterialTheme.typography.labelSmall, modifier = Modifier.fillMaxWidth().background(Color(0xFF25243A)).padding(horizontal = 10.dp, vertical = 6.dp))
+            Text(
+                if (showDiagnostics) "Диагностика WebView · нажми, чтобы свернуть" else "Диагностика WebView · нажми, чтобы раскрыть",
+                color = Blue,
+                style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier.fillMaxWidth().background(Color(0xFF25243A))
+                    .clickable { showDiagnostics = !showDiagnostics }
+                    .padding(horizontal = 10.dp, vertical = 8.dp)
+            )
+            if (showDiagnostics) {
+                Text(
+                    diagnostics,
+                    color = Color.LightGray,
+                    style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.fillMaxWidth().background(Color(0xFF25243A))
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                )
+            }
         }
         Box(Modifier.fillMaxSize()) {
             AndroidView(
@@ -657,8 +674,16 @@ private fun configureWebView(context: Context, webView: WebView, onLoading: (Boo
                       viewport:m?m.content:"(missing)",mediaQueries:queries,bodyWidth:Math.round(document.body.getBoundingClientRect().width),
                       candidates:candidates,userAgent:navigator.userAgent};
                 })()""") { raw ->
-                    val pretty = runCatching { org.json.JSONObject(raw).toString(2) }.getOrElse { raw }
-                    onDiagnostics("WebView layout diagnostics:\\n$pretty")
+                    // evaluateJavascript returns a JSON-encoded value. Depending on the
+                    // WebView version, object results may arrive directly or as a JSON string.
+                    val decoded = runCatching { org.json.JSONTokener(raw).nextValue() }.getOrNull()
+                    val diagnosticObject = when (decoded) {
+                        is org.json.JSONObject -> decoded
+                        is String -> runCatching { org.json.JSONObject(decoded) }.getOrNull()
+                        else -> null
+                    }
+                    val pretty = diagnosticObject?.toString(2) ?: raw
+                    onDiagnostics(pretty)
                 }
             }
         }
