@@ -44,3 +44,12 @@ Only the anonymous public store is observed. Do not authenticate, collect person
 2. Install only that diagnostic build on Xiaomi 14T Pro and photograph the Store screen including the diagnostic line.
 3. Use measured values to select one targeted WebView setting change; retain official storefront responsiveness and navigation safety.
 4. Investigate WorkManager cancellation separately with persisted stop-reason and attempt timeline; do not convert cancellation into an undifferentiated network/parser error.
+
+
+## 2026-12-17 — diagnostic integration candidate
+
+- Android CI trigger rules were corrected to run for `diagnose/**` pushes and PRs targeting `fix/**`.
+- Diagnostic branch build completed successfully: workflow run 137, commit `0e48506eca62b9ab79f51dd8e1ff001eebbfec01`; unit tests and debug APK assembly passed (41 Gradle tasks).
+- Artifact `AvakinRadar-debug-APK` uploaded (17,609,846 bytes; artifact ID `17097212484`). This is a diagnostic-branch APK, not yet the final integrated candidate.
+- A clean integration candidate is being prepared from the latest portrait-responsive baseline. Only the expanded read-only Store diagnostics and bounded WorkManager cancellation persistence are being ported; the latest responsive WebView baseline is preserved.
+- Physical Xiaomi 14T Pro validation remains outstanding. Do not treat CI success as proof of the Store layout fix or background scheduling behavior on hardware.
