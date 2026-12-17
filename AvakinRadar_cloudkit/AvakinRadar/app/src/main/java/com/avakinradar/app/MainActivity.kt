@@ -94,6 +94,7 @@ private fun RadarApp(onEnableMonitoring: () -> Unit) {
     var revision by remember { mutableIntStateOf(0) }
     var storeLoading by remember { mutableStateOf(false) }
     var storeError by remember { mutableStateOf<String?>(null) }
+    var storeDiagnostics by remember { mutableStateOf<String?>(null) }
     var checkRunning by remember { mutableStateOf(false) }
     var checkPhase by remember { mutableStateOf("") }
     var terminalWorkMessage by remember { mutableStateOf<String?>(null) }
@@ -111,7 +112,7 @@ private fun RadarApp(onEnableMonitoring: () -> Unit) {
         onDispose { repository.preferences.unregisterOnSharedPreferenceChangeListener(listener) }
     }
     DisposableEffect(webView) {
-        configureWebView(context, webView, { storeLoading = it }, { storeError = it })
+        configureWebView(context, webView, { storeLoading = it }, { storeError = it }, { storeDiagnostics = it })
         onDispose {
             webView.stopLoading()
             webView.webChromeClient = null
@@ -185,6 +186,7 @@ private fun RadarApp(onEnableMonitoring: () -> Unit) {
     val settings = remember(revision) { repository.settings() }
     val offers = remember(revision) { repository.loadOffers().orEmpty() }
     val history = remember(revision) { repository.history() }
+    val checkHistory = remember(revision) { repository.checkHistory() }
     val status = remember(revision) { repository.status() }
 
     LaunchedEffect(status.lastCheck?.checkedAt, status.lastCheck?.state, checkRunning) {
@@ -271,9 +273,9 @@ private fun RadarApp(onEnableMonitoring: () -> Unit) {
                         },
                         onOpenOffer = { url -> requestedStoreUrl = url; storeError = null; selectedTab = 3 }
                     )
-                    1 -> HistoryScreen(history, onOpenOffer = { url -> requestedStoreUrl = url; storeError = null; selectedTab = 3 })
+                    1 -> HistoryScreen(history, checkHistory, onOpenOffer = { url -> requestedStoreUrl = url; storeError = null; selectedTab = 3 })
                     2 -> SettingsScreen(settings, onSettingsChange = ::updateSettings, onOpenStore = { requestedStoreUrl = "https://store.avakin.com/"; storeError = null; selectedTab = 3 })
-                    else -> StoreScreen(webView, requestedStoreUrl, storeLoading, storeError, onBack = { selectedTab = 0 })
+                    else -> StoreScreen(webView, requestedStoreUrl, storeLoading, storeError, storeDiagnostics, onBack = { selectedTab = 0 })
                 }
             }
         }
@@ -461,15 +463,35 @@ private fun OfferCard(offer: StoreOffer, onOpen: () -> Unit) {
 }
 
 @Composable
-private fun HistoryScreen(changes: List<OfferChange>, onOpenOffer: (String) -> Unit) {
+private fun HistoryScreen(
+    changes: List<OfferChange>,
+    checks: List<CheckSummary>,
+    onOpenOffer: (String) -> Unit
+) {
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        item { Text("История изменений", color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge) }
-        if (changes.isEmpty()) {
+        item { Text("История каталога", color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge) }
+        if (checks.isEmpty() && changes.isEmpty()) {
             item {
                 Card(colors = CardDefaults.cardColors(containerColor = CardColor)) {
-                    Text("Записей пока нет. Первый успешный снимок станет базой для сравнения и не создаст искусственных уведомлений.", Modifier.padding(16.dp), color = Color.LightGray)
+                    Text("Записей пока нет. Первый успешный снимок появится здесь как базовый каталог без искусственных уведомлений.", Modifier.padding(16.dp), color = Color.LightGray)
                 }
             }
+        }
+        items(checks, key = { "check-${it.checkedAt}" }) { check ->
+            val isBaseline = check.events.any { it.stage == "baseline_captured" }
+            Card(colors = CardDefaults.cardColors(containerColor = CardColor), shape = RoundedCornerShape(16.dp)) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text(if (isBaseline) "Базовый каталог" else "Успешное обновление каталога", color = Blue, style = MaterialTheme.typography.labelMedium)
+                    Text("${check.receivedCount} предложений · ${formatTime(check.checkedAt)}", color = Color.White, fontWeight = FontWeight.SemiBold)
+                    Text("Новых: ${check.newCount} · изменено: ${check.changedCount} · исчезло: ${check.removedCount} · без изменений: ${check.unchangedCount}", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                    check.events.firstOrNull { it.stage == "baseline_captured" }?.let {
+                        Text(it.message, color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        }
+        if (changes.isNotEmpty()) {
+            item { Text("Изменения предложений", color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp)) }
         }
         items(changes, key = { "${it.detectedAt}-${it.type}-${it.offer.id}" }) { change ->
             Card(colors = CardDefaults.cardColors(containerColor = CardColor), shape = RoundedCornerShape(16.dp)) {
@@ -536,13 +558,16 @@ private fun SettingSwitch(title: String, checked: Boolean, onCheckedChange: (Boo
 }
 
 @Composable
-private fun StoreScreen(webView: WebView, url: String, loading: Boolean, error: String?, onBack: () -> Unit) {
+private fun StoreScreen(webView: WebView, url: String, loading: Boolean, error: String?, diagnostics: String?, onBack: () -> Unit) {
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().background(CardColor), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Назад", tint = Color.White) }
             Text("Магазин Avakin", color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
             if (loading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = Violet)
             IconButton(onClick = { webView.reload() }) { Icon(Icons.Default.Refresh, contentDescription = "Обновить", tint = Color.White) }
+        }
+        if (diagnostics != null) {
+            Text(diagnostics, color = Color.LightGray, style = MaterialTheme.typography.labelSmall, modifier = Modifier.fillMaxWidth().background(Color(0xFF25243A)).padding(horizontal = 10.dp, vertical = 6.dp))
         }
         Box(Modifier.fillMaxSize()) {
             AndroidView(
@@ -563,7 +588,7 @@ private fun StoreScreen(webView: WebView, url: String, loading: Boolean, error: 
     }
 }
 
-private fun configureWebView(context: Context, webView: WebView, onLoading: (Boolean) -> Unit, onError: (String?) -> Unit) {
+private fun configureWebView(context: Context, webView: WebView, onLoading: (Boolean) -> Unit, onError: (String?) -> Unit, onDiagnostics: (String) -> Unit) {
     webView.settings.javaScriptEnabled = true
     webView.settings.domStorageEnabled = true
     webView.settings.javaScriptCanOpenWindowsAutomatically = false
@@ -612,9 +637,10 @@ private fun configureWebView(context: Context, webView: WebView, onLoading: (Boo
         }
 
         override fun onPageFinished(view: WebView?, url: String?) {
+            // Read-only measurements: do not modify the official storefront DOM or CSS.
             onLoading(false)
             if (url?.startsWith("https://store.avakin.com/", ignoreCase = true) == true) {
-                view?.evaluateJavascript("""(function(){var m=document.querySelector('meta[name=viewport]');if(!m){m=document.createElement('meta');m.name='viewport';document.head.appendChild(m);}m.content='width=device-width, initial-scale=1, maximum-scale=5, user-scalable=yes, viewport-fit=cover';document.documentElement.style.width='100%';document.documentElement.style.maxWidth='100vw';document.body.style.width='100%';document.body.style.maxWidth='100vw';})()""", null)
+                view?.evaluateJavascript("""(function(){var m=document.querySelector('meta[name="viewport"]');return JSON.stringify({innerWidth:innerWidth,outerWidth:outerWidth,screenWidth:screen.width,clientWidth:document.documentElement.clientWidth,scrollWidth:document.documentElement.scrollWidth,devicePixelRatio:devicePixelRatio,viewport:m?m.content:"(missing)",userAgent:navigator.userAgent});})()""") { raw -> onDiagnostics("WebView: $raw") }
             }
         }
 
