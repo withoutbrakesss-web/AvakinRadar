@@ -12,6 +12,9 @@ import com.avakinradar.app.data.CheckSummary
 import com.avakinradar.app.data.RenderedStoreClient
 import com.avakinradar.app.data.SnapshotRepository
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 class MonitorWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
     override suspend fun getForegroundInfo(): ForegroundInfo = MonitorForegroundNotification.create(applicationContext)
@@ -37,13 +40,22 @@ class MonitorWorker(context: Context, parameters: WorkerParameters) : CoroutineW
             Result.success()
         } catch (cancelled: CancellationException) {
             val stoppedAt = System.currentTimeMillis()
-            repository.saveFailure(CheckSummary(
-                checkedAt = stoppedAt,
-                state = CheckState.FAILED,
-                error = "Задача проверки была остановлена Android до получения результата. Попробуйте запустить её ещё раз.",
-                workId = id.toString()
-            ))
-            repository.appendEvent(CheckEvent(stoppedAt, "worker_stopped", "WorkManager отменил выполнение до сохранения результата."))
+            val stopReason = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) getStopReason() else -1
+            val stopDescription = "WorkManager остановил задачу: stopReason=$stopReason, runAttemptCount=$runAttemptCount, isStopped=$isStopped."
+            // Cancellation has already reached this coroutine. Persist only bounded diagnostic
+            // metadata in a non-cancellable context; never let a slow store write mask the
+            // original cancellation or keep the worker alive indefinitely.
+            withContext(NonCancellable) {
+                withTimeoutOrNull(3_000L) {
+                    repository.saveFailure(CheckSummary(
+                        checkedAt = stoppedAt,
+                        state = CheckState.FAILED,
+                        error = "$stopDescription Попробуйте запустить проверку ещё раз.",
+                        workId = id.toString()
+                    ))
+                    repository.appendEvent(CheckEvent(stoppedAt, "worker_stopped", stopDescription))
+                }
+            }
             throw cancelled
         } catch (error: Exception) {
             // This covers persistence/worker-level errors that happened outside the pipeline.

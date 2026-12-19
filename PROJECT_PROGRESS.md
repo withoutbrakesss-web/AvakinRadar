@@ -44,3 +44,22 @@ Only the anonymous public store is observed. Do not authenticate, collect person
 2. Install only that diagnostic build on Xiaomi 14T Pro and photograph the Store screen including the diagnostic line.
 3. Use measured values to select one targeted WebView setting change; retain official storefront responsiveness and navigation safety.
 4. Investigate WorkManager cancellation separately with persisted stop-reason and attempt timeline; do not convert cancellation into an undifferentiated network/parser error.
+
+
+## 2026-12-17 — diagnostic integration candidate
+
+- Android CI trigger rules were corrected to run for `diagnose/**` pushes and PRs targeting `fix/**`.
+- Diagnostic branch build completed successfully: workflow run 137, commit `0e48506eca62b9ab79f51dd8e1ff001eebbfec01`; unit tests and debug APK assembly passed (41 Gradle tasks).
+- Artifact `AvakinRadar-debug-APK` uploaded (17,609,846 bytes; artifact ID `17097212484`). This is a diagnostic-branch APK, not yet the final integrated candidate.
+- A clean integration candidate is being prepared from the latest portrait-responsive baseline. Only the expanded read-only Store diagnostics and bounded WorkManager cancellation persistence are being ported; the latest responsive WebView baseline is preserved.
+- Physical Xiaomi 14T Pro validation remains outstanding. Do not treat CI success as proof of the Store layout fix or background scheduling behavior on hardware.
+
+
+## 2026-12-19 — emulator test compile blocker isolated and corrected
+
+- Reviewed the failed Android emulator workflow run `50016751534` for integrated commit `dec26efe`.
+- The emulator itself booted successfully. The workflow did not reach storefront/network execution: Android test Kotlin compilation stopped at `PublicCatalogMonitorIntegrationTest.kt` line 4 because `androidx.compose.ui.test.assertExists` is an unresolved import.
+- `assertExists()` is already available on the Compose test interaction used by this test; the import is unnecessary. Removed only that import, preserving all test assertions and the production app code.
+- Fix committed to the existing PR #17 branch as `7aac06dd3482451fde98c9e210a47fcf429b5879`.
+- Validation after the fix: awaiting a new CI run on the updated PR head. No emulator pass or new APK is claimed from this fix yet.
+- Next: verify Android test compilation; then inspect any genuine public-store response or parser failure if the test reaches execution. Physical Xiaomi 14T Pro checks remain required.
