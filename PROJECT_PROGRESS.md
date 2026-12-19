@@ -53,3 +53,13 @@ Only the anonymous public store is observed. Do not authenticate, collect person
 - Artifact `AvakinRadar-debug-APK` uploaded (17,609,846 bytes; artifact ID `17097212484`). This is a diagnostic-branch APK, not yet the final integrated candidate.
 - A clean integration candidate is being prepared from the latest portrait-responsive baseline. Only the expanded read-only Store diagnostics and bounded WorkManager cancellation persistence are being ported; the latest responsive WebView baseline is preserved.
 - Physical Xiaomi 14T Pro validation remains outstanding. Do not treat CI success as proof of the Store layout fix or background scheduling behavior on hardware.
+
+
+## 2026-12-19 — emulator test compile blocker isolated and corrected
+
+- Reviewed the failed Android emulator workflow run `50016751534` for integrated commit `dec26efe`.
+- The emulator itself booted successfully. The workflow did not reach storefront/network execution: Android test Kotlin compilation stopped at `PublicCatalogMonitorIntegrationTest.kt` line 4 because `androidx.compose.ui.test.assertExists` is an unresolved import.
+- `assertExists()` is already available on the Compose test interaction used by this test; the import is unnecessary. Removed only that import, preserving all test assertions and the production app code.
+- Fix committed to the existing PR #17 branch as `7aac06dd3482451fde98c9e210a47fcf429b5879`.
+- Validation after the fix: awaiting a new CI run on the updated PR head. No emulator pass or new APK is claimed from this fix yet.
+- Next: verify Android test compilation; then inspect any genuine public-store response or parser failure if the test reaches execution. Physical Xiaomi 14T Pro checks remain required.
