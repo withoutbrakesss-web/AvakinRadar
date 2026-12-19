@@ -661,18 +661,27 @@ private fun configureWebView(context: Context, webView: WebView, onLoading: (Boo
                     var d=document.documentElement;
                     var m=document.querySelector('meta[name="viewport"]');
                     var queries=[480,600,768,900,1024,1200].map(function(w){return w+":"+matchMedia("(max-width:"+w+"px)").matches;});
-                    var candidates=Array.from(document.querySelectorAll("main,aside,nav,[class*='product'],[class*='card'],[class*='catalog'],[class*='category'],[class*='offer']"))
-                      .slice(0,250).map(function(el){
-                        var r=el.getBoundingClientRect(),s=getComputedStyle(el);
-                        return {tag:el.tagName.toLowerCase(),className:(typeof el.className==="string"?el.className:"").slice(0,72),
-                          width:Math.round(r.width),height:Math.round(r.height),display:s.display,
-                          grid:s.gridTemplateColumns,flex:s.flexDirection,overflowX:s.overflowX};
-                      }).filter(function(x){return x.width>0&&x.height>0;})
-                      .sort(function(a,b){return (b.width*b.height)-(a.width*a.height);}).slice(0,14);
+                    function describe(el){
+                      var r=el.getBoundingClientRect(),s=getComputedStyle(el),p=el.parentElement,pr=p?p.getBoundingClientRect():null,ps=p?getComputedStyle(p):null;
+                      return {tag:el.tagName.toLowerCase(),className:(typeof el.className==="string"?el.className:"").slice(0,72),
+                        width:Math.round(r.width),height:Math.round(r.height),parentWidth:pr?Math.round(pr.width):null,
+                        display:s.display,grid:s.gridTemplateColumns,flex:s.flexDirection,minWidth:s.minWidth,maxWidth:s.maxWidth,
+                        overflowX:s.overflowX,parentDisplay:ps?ps.display:null,parentGrid:ps?ps.gridTemplateColumns:null,
+                        parentFlex:ps?ps.flexDirection:null,parentOverflowX:ps?ps.overflowX:null,
+                        title:(el.innerText||el.getAttribute("aria-label")||"").replace(/\\s+/g," ").slice(0,90)};
+                    }
+                    var selectors=["article.avsp-card[data-sku]","[data-sku]",".avsp-card","[class*='product-card']"];
+                    var productScans=selectors.map(function(sel){var nodes=Array.from(document.querySelectorAll(sel)).filter(function(el){var r=el.getBoundingClientRect();return r.width>0&&r.height>0;});return {selector:sel,count:nodes.length,items:nodes.slice(0,12).map(describe)};});
+                    var catalogParents=Array.from(document.querySelectorAll("main,section,ul,ol,[class*='catalog'],[class*='product'],[class*='grid'],[class*='list']"))
+                      .filter(function(el){var r=el.getBoundingClientRect();return r.width>0&&r.height>0;})
+                      .map(describe).sort(function(a,b){return b.width*b.height-a.width*a.height;}).slice(0,24);
+                    var candidates=Array.from(document.querySelectorAll("main,aside,nav,[class*='card'],[class*='category'],[class*='offer']"))
+                      .filter(function(el){var r=el.getBoundingClientRect();return r.width>0&&r.height>0;})
+                      .slice(0,60).map(describe);
                     return {innerWidth:innerWidth,outerWidth:outerWidth,screenWidth:screen.width,
                       clientWidth:d.clientWidth,scrollWidth:d.scrollWidth,devicePixelRatio:devicePixelRatio,
                       viewport:m?m.content:"(missing)",mediaQueries:queries,bodyWidth:Math.round(document.body.getBoundingClientRect().width),
-                      candidates:candidates,userAgent:navigator.userAgent};
+                      productScans:productScans,catalogParents:catalogParents,candidates:candidates,userAgent:navigator.userAgent};
                 })()""") { raw ->
                     // evaluateJavascript returns a JSON-encoded value. Depending on the
                     // WebView version, object results may arrive directly or as a JSON string.
