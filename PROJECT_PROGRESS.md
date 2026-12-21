@@ -63,3 +63,21 @@ Only the anonymous public store is observed. Do not authenticate, collect person
 - Fix committed to the existing PR #17 branch as `7aac06dd3482451fde98c9e210a47fcf429b5879`.
 - Validation after the fix: awaiting a new CI run on the updated PR head. No emulator pass or new APK is claimed from this fix yet.
 - Next: verify Android test compilation; then inspect any genuine public-store response or parser failure if the test reaches execution. Physical Xiaomi 14T Pro checks remain required.
+
+
+## 2026-12-21 — emulator failure classified from full Actions log
+
+### Verified evidence
+- Android unit-test + debug APK workflow run `50481573980` on commit `c5fcfdda99c15e25b85ba27be0381156fd6a2b36` completed successfully. Artifact `AvakinRadar-debug-APK` (ID `17306604581`, 17,610,304 bytes) is present and not expired.
+- The paired live-emulator workflow run `50481573908` failed in the emulator action, not in an observed storefront assertion. The job log reports `Unable to connect to adb daemon on port: 5037`, repeated adb exit code 1, then service `Broken pipe (32)` and final adb exit code 224 during emulator setup/teardown.
+- No connected Android test-results directory was produced; therefore no live catalog fetch, parser result, or second-snapshot comparison can be claimed from this run.
+- PR #18 removes the invalid Compose `assertExists` import, but its head currently has no associated pull_request workflow run in the queried Actions history. Do not treat the PR itself as proof that the emulator test passed.
+
+### Interpretation
+The current blocker is Android Emulator / adb runner stability. The available log does not establish a storefront, network, or parser defect. Keep those as untested until instrumentation actually starts.
+
+### Next
+1. Stabilize the emulator action/ADB lifecycle (capture emulator diagnostics and ensure the runner waits for a healthy device before invoking Gradle).
+2. Re-run `connectedDebugAndroidTest` and preserve test result artifacts even on failure.
+3. Only after instrumentation executes, diagnose public catalog behavior and second-scan diff semantics.
+4. Install the existing verified debug APK on Xiaomi 14T Pro for physical portrait/WebView and WorkManager validation; CI success is not device validation.
