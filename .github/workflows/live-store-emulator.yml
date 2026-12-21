@@ -10,7 +10,7 @@ on:
       - "AvakinRadar_cloudkit/AvakinRadar/settings.gradle.kts"
       - ".github/workflows/live-store-emulator.yml"
   pull_request:
-    branches: [main, "fix/**"]
+    branches: [main, "fix/**", "integrated/**"]
     paths:
       - "AvakinRadar_cloudkit/AvakinRadar/app/**"
       - "AvakinRadar_cloudkit/AvakinRadar/build.gradle.kts"
@@ -50,7 +50,18 @@ jobs:
           profile: pixel_2
           disable-animations: true
           emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect
-          script: cd AvakinRadar_cloudkit/AvakinRadar && gradle --no-daemon connectedDebugAndroidTest
+          script: |
+            cd AvakinRadar_cloudkit/AvakinRadar
+            if gradle --no-daemon connectedDebugAndroidTest; then
+              echo "Instrumentation completed successfully."
+            else
+              result=$?
+              mkdir -p app/build/outputs/androidTest-results/connected/diagnostics
+              adb logcat -d -v threadtime > app/build/outputs/androidTest-results/connected/diagnostics/logcat-on-failure.txt || true
+              adb shell dumpsys activity instrumentation > app/build/outputs/androidTest-results/connected/diagnostics/instrumentation-on-failure.txt || true
+              adb shell dumpsys package com.avakinradar.app > app/build/outputs/androidTest-results/connected/diagnostics/app-package-on-failure.txt || true
+              exit "$result"
+            fi
 
       - name: Upload emulator test results
         if: always()
