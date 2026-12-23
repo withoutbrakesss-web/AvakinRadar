@@ -461,7 +461,7 @@ private fun OfferCard(offer: StoreOffer, onOpen: () -> Unit) {
 }
 
 @Composable
-private fun HistoryScreen(changes: List<OfferChange>, onOpenOffer: (String) -> Unit) {
+private fun HistoryScreen(changes: List<OfferChange>, lastCheck: CheckSummary?, onOpenOffer: (String) -> Unit) {
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item { Text("История изменений", color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge) }
         if (changes.isEmpty()) {
