@@ -23,6 +23,7 @@ class OfferCheckPipelineTest {
         assertEquals(initial.map { it.id }.toSet(), store.snapshot!!.map { it.id }.toSet())
         assertTrue("The baseline must not create offer-change history.", first.changes.isEmpty())
         assertTrue("The baseline must not persist synthetic NEW changes.", store.history.isEmpty())
+        assertTrue("The baseline catalog event must be persisted.", store.lastSummary!!.events.any { it.stage == "baseline_captured" })
 
         val next = listOf(offer(1, price = "8,99 €")) + (2..5).map { offer(it) } + offer(7)
         val second = OfferCheckPipeline(store, fetchOffers = { _ -> next }, now = { now++ }).run()
