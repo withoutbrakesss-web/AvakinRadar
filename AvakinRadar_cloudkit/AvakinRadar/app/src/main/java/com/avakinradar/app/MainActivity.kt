@@ -271,7 +271,7 @@ private fun RadarApp(onEnableMonitoring: () -> Unit) {
                         },
                         onOpenOffer = { url -> requestedStoreUrl = url; storeError = null; selectedTab = 3 }
                     )
-                    1 -> HistoryScreen(history, onOpenOffer = { url -> requestedStoreUrl = url; storeError = null; selectedTab = 3 })
+                    1 -> HistoryScreen(history, status.lastCheck, onOpenOffer = { url -> requestedStoreUrl = url; storeError = null; selectedTab = 3 })
                     2 -> SettingsScreen(settings, onSettingsChange = ::updateSettings, onOpenStore = { requestedStoreUrl = "https://store.avakin.com/"; storeError = null; selectedTab = 3 })
                     else -> StoreScreen(webView, requestedStoreUrl, storeLoading, storeError, onBack = { selectedTab = 0 })
                 }
