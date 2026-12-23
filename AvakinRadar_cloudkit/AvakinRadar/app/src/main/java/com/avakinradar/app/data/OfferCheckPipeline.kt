@@ -62,6 +62,9 @@ class OfferCheckPipeline(
             store.appendEvent(CheckEvent(timestamp, "comparison_started", "Сравниваю SKU и содержимое карточек с последним успешным снимком."))
             val changes = OfferDiff.compare(previous, current, timestamp)
             val isBaseline = previous.isNullOrEmpty()
+            if (isBaseline) {
+                store.appendEvent(CheckEvent(timestamp, "baseline_captured", "Первый снимок публичного каталога сохранён как база: ${current.size} предложений."))
+            }
             // The first successful scan is a baseline, not an alert-worthy batch of "new" offers.
             val added = if (isBaseline) 0 else changes.count { it.type == ChangeType.NEW }
             val changed = changes.count { it.type == ChangeType.PRICE_CHANGED || it.type == ChangeType.CONTENT_CHANGED }
