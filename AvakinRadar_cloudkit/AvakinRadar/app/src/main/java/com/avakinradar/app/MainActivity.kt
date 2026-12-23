@@ -479,7 +479,7 @@ private fun HistoryScreen(changes: List<OfferChange>, lastCheck: CheckSummary?, 
         if (changes.isEmpty()) {
             item {
                 Card(colors = CardDefaults.cardColors(containerColor = CardColor)) {
-                    Text("Записей пока нет. Первый успешный снимок станет базой для сравнения и не создаст искусственных уведомлений.", Modifier.padding(16.dp), color = Color.LightGray)
+                    Text(if (lastCheck?.state == CheckState.SUCCEEDED) "Изменений предложений пока нет. Последняя успешная проверка каталога показана выше." else "Записей пока нет. Первый успешный снимок станет базой для сравнения и не создаст искусственных уведомлений.", Modifier.padding(16.dp), color = Color.LightGray)
                 }
             }
         }
