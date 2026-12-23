@@ -271,7 +271,7 @@ private fun RadarApp(onEnableMonitoring: () -> Unit) {
                         },
                         onOpenOffer = { url -> requestedStoreUrl = url; storeError = null; selectedTab = 3 }
                     )
-                    1 -> HistoryScreen(history, onOpenOffer = { url -> requestedStoreUrl = url; storeError = null; selectedTab = 3 })
+                    1 -> HistoryScreen(history, status.lastCheck, onOpenOffer = { url -> requestedStoreUrl = url; storeError = null; selectedTab = 3 })
                     2 -> SettingsScreen(settings, onSettingsChange = ::updateSettings, onOpenStore = { requestedStoreUrl = "https://store.avakin.com/"; storeError = null; selectedTab = 3 })
                     else -> StoreScreen(webView, requestedStoreUrl, storeLoading, storeError, onBack = { selectedTab = 0 })
                 }
@@ -461,13 +461,25 @@ private fun OfferCard(offer: StoreOffer, onOpen: () -> Unit) {
 }
 
 @Composable
-private fun HistoryScreen(changes: List<OfferChange>, onOpenOffer: (String) -> Unit) {
+private fun HistoryScreen(changes: List<OfferChange>, lastCheck: CheckSummary?, onOpenOffer: (String) -> Unit) {
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item { Text("История изменений", color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge) }
+        if (lastCheck?.state == CheckState.SUCCEEDED) {
+            item {
+                Card(colors = CardDefaults.cardColors(containerColor = CardColor)) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        val isBaseline = lastCheck.events.any { it.stage == "baseline_captured" }
+                        Text(if (isBaseline) "Базовый снимок каталога" else "Последняя успешная проверка", color = Blue, fontWeight = FontWeight.Bold)
+                        Text("${formatTime(lastCheck.checkedAt)} · ${lastCheck.receivedCount} предложений", color = Color.White)
+                        Text("Новых: ${lastCheck.newCount} · Изменённых: ${lastCheck.changedCount} · Исчезнувших: ${lastCheck.removedCount} · Без изменений: ${lastCheck.unchangedCount}", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        }
         if (changes.isEmpty()) {
             item {
                 Card(colors = CardDefaults.cardColors(containerColor = CardColor)) {
-                    Text("Записей пока нет. Первый успешный снимок станет базой для сравнения и не создаст искусственных уведомлений.", Modifier.padding(16.dp), color = Color.LightGray)
+                    Text(if (lastCheck?.state == CheckState.SUCCEEDED) "Изменений предложений пока нет. Последняя успешная проверка каталога показана выше." else "Записей пока нет. Первый успешный снимок станет базой для сравнения и не создаст искусственных уведомлений.", Modifier.padding(16.dp), color = Color.LightGray)
                 }
             }
         }
