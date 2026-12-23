@@ -18,7 +18,8 @@ class OfferCheckPipelineTest {
 
         assertEquals(CheckState.SUCCEEDED, first.summary.state)
         assertEquals(6, first.summary.receivedCount)
-        assertEquals(0, first.summary.newCount) // baseline items are not alert-worthy new offers\n        assertEquals(6, first.summary.unchangedCount) // all baseline cards are known after capture
+        assertEquals(0, first.summary.newCount) // baseline items are not alert-worthy new offers
+        assertEquals(6, first.summary.unchangedCount) // all baseline cards are known after capture
         assertEquals(initial.map { it.id }.toSet(), store.snapshot!!.map { it.id }.toSet())
         assertTrue("The baseline must not create offer-change history.", first.changes.isEmpty())
         assertTrue("The baseline must not persist synthetic NEW changes.", store.history.isEmpty())
