@@ -464,6 +464,18 @@ private fun OfferCard(offer: StoreOffer, onOpen: () -> Unit) {
 private fun HistoryScreen(changes: List<OfferChange>, lastCheck: CheckSummary?, onOpenOffer: (String) -> Unit) {
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item { Text("История изменений", color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge) }
+        if (lastCheck?.state == CheckState.SUCCEEDED) {
+            item {
+                Card(colors = CardDefaults.cardColors(containerColor = CardColor)) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        val isBaseline = lastCheck.events.any { it.stage == "baseline_captured" }
+                        Text(if (isBaseline) "Базовый снимок каталога" else "Последняя успешная проверка", color = Blue, fontWeight = FontWeight.Bold)
+                        Text("${formatTime(lastCheck.checkedAt)} · ${lastCheck.receivedCount} предложений", color = Color.White)
+                        Text("Новых: ${lastCheck.newCount} · Изменённых: ${lastCheck.changedCount} · Исчезнувших: ${lastCheck.removedCount} · Без изменений: ${lastCheck.unchangedCount}", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        }
         if (changes.isEmpty()) {
             item {
                 Card(colors = CardDefaults.cardColors(containerColor = CardColor)) {
