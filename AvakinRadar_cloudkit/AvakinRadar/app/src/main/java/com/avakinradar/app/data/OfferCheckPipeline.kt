@@ -79,8 +79,11 @@ class OfferCheckPipeline(
             )
             store.appendEvent(CheckEvent(timestamp, "comparison_completed", "Сравнение завершено: новых $added, изменённых $changed, исчезнувших $removed."))
             onPhase("Сохраняю ${current.size} предложений…")
-            store.saveSuccess(current, changes, summary)
-            OfferCheckOutcome(summary, changes)
+            // The first successful scan establishes the baseline. Do not persist synthetic NEW
+            // changes or expose them to notification dispatch/history.
+            val persistedChanges = if (isBaseline) emptyList() else changes
+            store.saveSuccess(current, persistedChanges, summary)
+            OfferCheckOutcome(summary, persistedChanges)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
