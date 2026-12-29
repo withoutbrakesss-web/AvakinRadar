@@ -758,6 +758,8 @@ private fun checkStageLabel(stage: String): String = when (stage) {
     "webview_requested" -> "Открытие WebView"
     "webview_started" -> "WebView начал загрузку"
     "webview_loaded" -> "Страница загружена"
+    "webview_viewport" -> "Размер окна WebView"
+    "webview_css_viewport" -> "CSS viewport Chromium"
     "cards_parsed" -> "Карточки обработаны"
     "parse_completed" -> "Парсер завершил работу"
     "comparison_started" -> "Сравнение снимков"

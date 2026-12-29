@@ -104,6 +104,31 @@ class RenderedStoreClient(context: Context) {
                     webView.settings.allowFileAccess = false
                     webView.settings.allowContentAccess = false
                     webView.settings.textZoom = 100
+
+                    // This WebView is intentionally kept off-window for anonymous background
+                    // catalog rendering. An unattached View may otherwise retain a zero/default
+                    // layout width, causing Chromium to choose an unexpected layout viewport.
+                    // Give it the current display's real pixel bounds before navigation so the
+                    // page's responsive CSS sees a mobile-sized viewport, like a browser tab.
+                    val displayMetrics = appContext.resources.displayMetrics
+                    val viewportWidthPx = displayMetrics.widthPixels.coerceAtLeast(1)
+                    val viewportHeightPx = displayMetrics.heightPixels.coerceAtLeast(1)
+                    webView.measure(
+                        android.view.View.MeasureSpec.makeMeasureSpec(
+                            viewportWidthPx,
+                            android.view.View.MeasureSpec.EXACTLY
+                        ),
+                        android.view.View.MeasureSpec.makeMeasureSpec(
+                            viewportHeightPx,
+                            android.view.View.MeasureSpec.EXACTLY
+                        )
+                    )
+                    webView.layout(0, 0, viewportWidthPx, viewportHeightPx)
+                    onEvent(
+                        "webview_viewport",
+                        "Заданы мобильные границы WebView: ${viewportWidthPx}px × ${viewportHeightPx}px; density=${displayMetrics.density}."
+                    )
+
                     webView.webViewClient = object : WebViewClient() {
                         override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                             val uri = request?.url ?: return true
@@ -137,6 +162,32 @@ class RenderedStoreClient(context: Context) {
                         override fun onPageFinished(view: WebView?, url: String?) {
                             if (url?.startsWith("https://store.avakin.com/", ignoreCase = true) == true) {
                                 onEvent("webview_loaded", "Главный документ магазина загружен в WebView; жду отрисовку JavaScript-каталога.")
+                                // Record Chromium's actual CSS viewport, not only the View's pixel bounds.
+                                // This distinguishes a correctly measured WebView from a page that still
+                                // falls back to a desktop/default viewport while rendering off-window.
+                                view?.evaluateJavascript(
+                                    """(function() {
+                                        var root = document.documentElement;
+                                        var visual = window.visualViewport;
+                                        var meta = document.querySelector('meta[name="viewport"]');
+                                        return JSON.stringify({
+                                            innerWidth: window.innerWidth,
+                                            innerHeight: window.innerHeight,
+                                            documentWidth: root ? root.clientWidth : 0,
+                                            visualWidth: visual ? Math.round(visual.width * 100) / 100 : null,
+                                            devicePixelRatio: window.devicePixelRatio,
+                                            screenWidth: window.screen.width,
+                                            viewportMeta: meta ? meta.content : null
+                                        });
+                                    })()"""
+                                ) { encoded ->
+                                    val metrics = runCatching { JSONArray("[$encoded]").getString(0) }.getOrNull()
+                                    if (!metrics.isNullOrBlank()) {
+                                        onEvent("webview_css_viewport", "Фактический CSS viewport Chromium: $metrics")
+                                    } else {
+                                        onEvent("webview_css_viewport", "Не удалось прочитать фактический CSS viewport Chromium.")
+                                    }
+                                }
                                 mainHandler.postDelayed(::inspectRenderedPage, INITIAL_RENDER_WAIT_MS)
                             }
                         }
