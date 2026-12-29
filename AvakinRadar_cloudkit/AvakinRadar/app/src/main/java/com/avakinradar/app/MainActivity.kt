@@ -559,6 +559,7 @@ private fun SettingSwitch(title: String, checked: Boolean, onCheckedChange: (Boo
 
 @Composable
 private fun StoreScreen(webView: WebView, url: String, loading: Boolean, error: String?, diagnostics: String?, onBack: () -> Unit) {
+    val context = LocalContext.current
     var showDiagnostics by remember(diagnostics) { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().background(CardColor), verticalAlignment = Alignment.CenterVertically) {
@@ -584,6 +585,27 @@ private fun StoreScreen(webView: WebView, url: String, loading: Boolean, error: 
                     modifier = Modifier.fillMaxWidth().background(Color(0xFF25243A))
                         .padding(horizontal = 10.dp, vertical = 6.dp)
                 )
+                // A/B test without rebuilding: only the User-Agent changes, the page itself is never modified.
+                // Both modes are derived from the system default UA, so repeated switching cannot accumulate changes.
+                Row(
+                    Modifier.fillMaxWidth().background(Color(0xFF25243A)).padding(horizontal = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    TextButton(
+                        onClick = { applyUserAgent(context, webView, chromeLike = false) },
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp)
+                    ) {
+                        Text("UA: стандартный WebView", color = Blue, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center, style = MaterialTheme.typography.labelMedium)
+                    }
+                    TextButton(
+                        onClick = { applyUserAgent(context, webView, chromeLike = true) },
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp)
+                    ) {
+                        Text("UA: как Chrome", color = Blue, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center, style = MaterialTheme.typography.labelMedium)
+                    }
+                }
             }
         }
         Box(Modifier.fillMaxSize()) {
@@ -615,9 +637,7 @@ private fun configureWebView(context: Context, webView: WebView, onLoading: (Boo
     webView.settings.textZoom = 100
     webView.settings.allowFileAccess = false
     webView.settings.allowContentAccess = false
-    webView.settings.userAgentString = webView.settings.userAgentString
-        .replace("; wv", "", ignoreCase = true)
-        .replace("Version/4.0 ", "", ignoreCase = true)
+    webView.settings.userAgentString = chromeLikeUserAgent(webView.settings.userAgentString)
     webView.webChromeClient = object : WebChromeClient() {
         override fun onProgressChanged(view: WebView?, newProgress: Int) { onLoading(newProgress < 100) }
 
@@ -669,7 +689,11 @@ private fun configureWebView(context: Context, webView: WebView, onLoading: (Boo
                           grid:s.gridTemplateColumns,flex:s.flexDirection,overflowX:s.overflowX};
                       }).filter(function(x){return x.width>0&&x.height>0;})
                       .sort(function(a,b){return (b.width*b.height)-(a.width*a.height);}).slice(0,14);
-                    return {innerWidth:innerWidth,outerWidth:outerWidth,screenWidth:screen.width,
+                    var vv=window.visualViewport;
+                    function mq(q){try{return matchMedia(q).matches;}catch(e){return null;}}
+                    return {innerWidth:innerWidth,outerWidth:outerWidth,screenWidth:screen.width,availWidth:screen.availWidth,
+                      visualWidth:vv?Math.round(vv.width*100)/100:null,visualScale:vv?vv.scale:null,visibility:document.visibilityState,
+                      portrait:mq("(orientation:portrait)"),hoverNone:mq("(hover:none)"),coarse:mq("(pointer:coarse)"),
                       clientWidth:d.clientWidth,scrollWidth:d.scrollWidth,devicePixelRatio:devicePixelRatio,
                       viewport:m?m.content:"(missing)",mediaQueries:queries,bodyWidth:Math.round(document.body.getBoundingClientRect().width),
                       candidates:candidates,userAgent:navigator.userAgent};
@@ -683,7 +707,7 @@ private fun configureWebView(context: Context, webView: WebView, onLoading: (Boo
                         else -> null
                     }
                     val pretty = diagnosticObject?.toString(2) ?: raw
-                    onDiagnostics(pretty)
+                    onDiagnostics(nativeWebViewFacts(context, view, diagnosticObject) + "\n" + pretty)
                 }
             }
         }
@@ -695,6 +719,43 @@ private fun configureWebView(context: Context, webView: WebView, onLoading: (Boo
             }
         }
     }
+}
+
+/** Removes the WebView markers from a UA string. Null-safe and idempotent: f(f(x)) == f(x). */
+internal fun chromeLikeUserAgent(userAgent: String?): String =
+    userAgent.orEmpty().replace("; wv", "", ignoreCase = true).replace("Version/4.0 ", "", ignoreCase = true)
+
+/** Always starts from the system default UA, so switching modes any number of times never corrupts the string. */
+private fun applyUserAgent(context: Context, webView: WebView, chromeLike: Boolean) {
+    val systemDefault = android.webkit.WebSettings.getDefaultUserAgent(context)
+    webView.settings.userAgentString = if (chromeLike) chromeLikeUserAgent(systemDefault) else systemDefault
+    webView.reload()
+}
+
+/** Neutral, numbers-first comparison. A difference is a hint to look at, not proof of what scales the page. */
+internal fun widthComparisonText(widthPx: Int, density: Float, innerWidth: Int): String {
+    if (widthPx <= 0 || density <= 0f || innerWidth < 0) return "Сравнение ширин: нет данных (view=${widthPx}px, density=$density, innerWidth=$innerWidth)."
+    val expectedCss = Math.round(widthPx / density)
+    return "Сравнение ширин (справочно): view=${widthPx}px / density=$density = $expectedCss css px; " +
+        "innerWidth страницы = $innerWidth css px; разница = ${expectedCss - innerWidth} css px. " +
+        "Разница сама по себе не доказывает причину: сопоставьте с viewport meta, visualWidth/visualScale, mediaQueries и UA."
+}
+
+/**
+ * Read-only native-side facts printed next to the page's own measurements, so that the cause of the narrow layout can be
+ * decided from raw numbers (view size, density, dp widths, textZoom, WebView version, UA) rather than from a single verdict.
+ */
+private fun nativeWebViewFacts(context: Context, view: WebView?, page: org.json.JSONObject?): String {
+    val metrics = context.resources.displayMetrics
+    val configuration = context.resources.configuration
+    val innerWidth = page?.optInt("innerWidth", -1) ?: -1
+    val webViewVersion = runCatching { WebView.getCurrentWebViewPackage()?.versionName }.getOrNull()
+    return "Native: view=${view?.width}x${view?.height}px, density=${metrics.density} (${metrics.densityDpi}dpi), " +
+        "screenWidthDp=${configuration.screenWidthDp}, smallestWidthDp=${configuration.smallestScreenWidthDp}, " +
+        "fontScale=${configuration.fontScale}, orientation=${if (configuration.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT) "portrait" else "landscape"}, " +
+        "textZoom=${view?.settings?.textZoom}, webViewVersion=$webViewVersion\n" +
+        widthComparisonText(view?.width ?: 0, metrics.density, innerWidth) + "\n" +
+        "UA: ${view?.settings?.userAgentString}"
 }
 
 private fun openExternalHttps(context: Context, rawUrl: String, onError: (String?) -> Unit) {
