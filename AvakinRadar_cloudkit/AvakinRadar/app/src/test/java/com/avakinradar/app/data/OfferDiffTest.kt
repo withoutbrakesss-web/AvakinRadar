@@ -61,4 +61,28 @@ class OfferDiffTest {
         assertTrue(!OfferDiff.isSuspiciouslyIncomplete(old, old.take(5)))
         assertTrue(!OfferDiff.isSuspiciouslyIncomplete(null, old.take(1)))
     }
+
+    // ---- identity: a different SKU is a different offer, never a price change of the old one ----
+    @Test fun replacedSkuIsNewPlusRemovedNeverAPriceChange() {
+        val old = offer(id = "offer/old-sku", title = "Avacoins Pack", price = "$19.99")
+        val replacement = offer(id = "offer/new-sku", title = "Avacoins Pack", price = "$24.99")
+        val changes = OfferDiff.compare(listOf(old), listOf(replacement), now = 1L)
+
+        assertEquals(setOf(ChangeType.NEW, ChangeType.REMOVED), changes.map(OfferChange::type).toSet())
+        assertTrue("no price change may be derived across SKUs", changes.none { it.type == ChangeType.PRICE_CHANGED })
+        assertEquals(old, changes.single { it.type == ChangeType.REMOVED }.offer)
+        assertEquals(replacement, changes.single { it.type == ChangeType.NEW }.offer)
+    }
+
+    @Test fun sameTitleAndPriceUnderANewSkuIsStillANewOffer() {
+        val old = offer(id = "offer/a")
+        val changes = OfferDiff.compare(listOf(old), listOf(offer(id = "offer/b")), now = 1L)
+        assertEquals(listOf(ChangeType.NEW, ChangeType.REMOVED), changes.map(OfferChange::type))
+    }
+
+    @Test fun priceChangeOfTheSameSkuStaysAPriceChange() {
+        val changes = OfferDiff.compare(listOf(offer()), listOf(offer(price = "$24.99")), now = 1L)
+        assertEquals(listOf(ChangeType.PRICE_CHANGED), changes.map(OfferChange::type))
+        assertEquals("$19.99", changes.single().previous?.price)
+    }
 }
