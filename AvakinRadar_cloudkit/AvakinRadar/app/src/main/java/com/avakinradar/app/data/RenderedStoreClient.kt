@@ -74,8 +74,43 @@ class RenderedStoreClient(context: Context) {
                         else continuation.resume(offers.orEmpty())
                     }
 
+                    val cssViewportLogged = java.util.concurrent.atomic.AtomicBoolean(false)
+                    // Read-only probe. It reports the facts that separate "the WebView has no real viewport" from
+                    // "the page is hidden/throttled": CSS viewport, visibilityState, media features and the native View state.
+                    fun logCssViewport(target: WebView?, label: String) {
+                        val native = "native: attached=${target?.isAttachedToWindow}, view=${target?.width}x${target?.height}px, density=${appContext.resources.displayMetrics.density}"
+                        target?.evaluateJavascript(
+                            """(function() {
+                                var root = document.documentElement, visual = window.visualViewport;
+                                var meta = document.querySelector('meta[name="viewport"]');
+                                function mq(q) { try { return matchMedia(q).matches; } catch (e) { return null; } }
+                                return JSON.stringify({
+                                    innerWidth: window.innerWidth, innerHeight: window.innerHeight,
+                                    documentWidth: root ? root.clientWidth : 0,
+                                    visualWidth: visual ? Math.round(visual.width * 100) / 100 : null,
+                                    visualScale: visual ? visual.scale : null,
+                                    devicePixelRatio: window.devicePixelRatio,
+                                    screenWidth: window.screen.width, availWidth: window.screen.availWidth,
+                                    visibility: document.visibilityState, hidden: document.hidden,
+                                    maxWidth768: mq('(max-width:768px)'), maxWidth480: mq('(max-width:480px)'),
+                                    portrait: mq('(orientation:portrait)'), hoverNone: mq('(hover:none)'), coarse: mq('(pointer:coarse)'),
+                                    viewportMeta: meta ? meta.content : null
+                                });
+                            })()"""
+                        ) { encoded ->
+                            val metrics = runCatching { JSONArray("[$encoded]").getString(0) }.getOrNull()
+                            onEvent(
+                                "webview_css_viewport",
+                                if (!metrics.isNullOrBlank()) "CSS viewport Chromium ($label): $metrics; $native"
+                                else "Не удалось прочитать CSS viewport ($label); $native"
+                            )
+                        }
+                    }
+
+                    var renderWaitLogged = false
                     fun inspectRenderedPage() {
                         if (!continuation.isActive || finished.get()) return
+                        if (!renderWaitLogged) { renderWaitLogged = true; logCssViewport(webView, "после ожидания рендера") }
                         webView.evaluateJavascript("document.documentElement ? document.documentElement.outerHTML : ''") { encoded ->
                             if (!continuation.isActive || finished.get()) return@evaluateJavascript
                             val html = runCatching { JSONArray("[$encoded]").getString(0) }.getOrNull().orEmpty()
@@ -162,32 +197,7 @@ class RenderedStoreClient(context: Context) {
                         override fun onPageFinished(view: WebView?, url: String?) {
                             if (url?.startsWith("https://store.avakin.com/", ignoreCase = true) == true) {
                                 onEvent("webview_loaded", "Главный документ магазина загружен в WebView; жду отрисовку JavaScript-каталога.")
-                                // Record Chromium's actual CSS viewport, not only the View's pixel bounds.
-                                // This distinguishes a correctly measured WebView from a page that still
-                                // falls back to a desktop/default viewport while rendering off-window.
-                                view?.evaluateJavascript(
-                                    """(function() {
-                                        var root = document.documentElement;
-                                        var visual = window.visualViewport;
-                                        var meta = document.querySelector('meta[name="viewport"]');
-                                        return JSON.stringify({
-                                            innerWidth: window.innerWidth,
-                                            innerHeight: window.innerHeight,
-                                            documentWidth: root ? root.clientWidth : 0,
-                                            visualWidth: visual ? Math.round(visual.width * 100) / 100 : null,
-                                            devicePixelRatio: window.devicePixelRatio,
-                                            screenWidth: window.screen.width,
-                                            viewportMeta: meta ? meta.content : null
-                                        });
-                                    })()"""
-                                ) { encoded ->
-                                    val metrics = runCatching { JSONArray("[$encoded]").getString(0) }.getOrNull()
-                                    if (!metrics.isNullOrBlank()) {
-                                        onEvent("webview_css_viewport", "Фактический CSS viewport Chromium: $metrics")
-                                    } else {
-                                        onEvent("webview_css_viewport", "Не удалось прочитать фактический CSS viewport Chromium.")
-                                    }
-                                }
+                                if (cssViewportLogged.compareAndSet(false, true)) logCssViewport(view, "после загрузки документа")
                                 mainHandler.postDelayed(::inspectRenderedPage, INITIAL_RENDER_WAIT_MS)
                             }
                         }
