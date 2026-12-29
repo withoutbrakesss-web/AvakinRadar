@@ -104,6 +104,31 @@ class RenderedStoreClient(context: Context) {
                     webView.settings.allowFileAccess = false
                     webView.settings.allowContentAccess = false
                     webView.settings.textZoom = 100
+
+                    // This WebView is intentionally kept off-window for anonymous background
+                    // catalog rendering. An unattached View may otherwise retain a zero/default
+                    // layout width, causing Chromium to choose an unexpected layout viewport.
+                    // Give it the current display's real pixel bounds before navigation so the
+                    // page's responsive CSS sees a mobile-sized viewport, like a browser tab.
+                    val displayMetrics = appContext.resources.displayMetrics
+                    val viewportWidthPx = displayMetrics.widthPixels.coerceAtLeast(1)
+                    val viewportHeightPx = displayMetrics.heightPixels.coerceAtLeast(1)
+                    webView.measure(
+                        android.view.View.MeasureSpec.makeMeasureSpec(
+                            viewportWidthPx,
+                            android.view.View.MeasureSpec.EXACTLY
+                        ),
+                        android.view.View.MeasureSpec.makeMeasureSpec(
+                            viewportHeightPx,
+                            android.view.View.MeasureSpec.EXACTLY
+                        )
+                    )
+                    webView.layout(0, 0, viewportWidthPx, viewportHeightPx)
+                    onEvent(
+                        "webview_viewport",
+                        "Заданы мобильные границы WebView: ${viewportWidthPx}px × ${viewportHeightPx}px; density=${displayMetrics.density}."
+                    )
+
                     webView.webViewClient = object : WebViewClient() {
                         override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                             val uri = request?.url ?: return true
