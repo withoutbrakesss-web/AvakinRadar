@@ -111,6 +111,31 @@ class OfferParserTest {
         assertEquals("USD", offer.priceCurrency)
         assertEquals("14,99 US$", offer.price)
     }
+    @Test fun sameTitleDifferentOfferUrlsRemainDistinct() {
+        val html = """
+            <html><body>
+              <article><a href="/offer/crowns-standard">
+                <h3>Crowns Pack</h3><p>330 Crowns</p><strong>$7.99</strong>
+              </a></article>
+              <article><a href="/offer/crowns-special">
+                <h3>Crowns Pack</h3><p>450 Crowns</p><strong>$9.99</strong>
+              </a></article>
+            </body></html>
+        """.trimIndent()
+
+        val result = OfferParser.parse(html)
+
+        assertEquals(2, result.offers.size)
+        assertEquals(
+            setOf(
+                "https://store.avakin.com/offer/crowns-standard",
+                "https://store.avakin.com/offer/crowns-special"
+            ),
+            result.offers.map { it.url }.toSet()
+        )
+        assertEquals(setOf(330, 450), result.offers.mapNotNull { it.crowns }.toSet())
+    }
+
     @Test fun adventCalendarGiftTilesWithoutPurchasePriceAreNotOffers() {
         val html = """
             <html><body>
