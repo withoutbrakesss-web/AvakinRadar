@@ -155,7 +155,6 @@ object OfferParser {
                             !value.contains("buy", true) && !value.contains("purchase", true)
                     }
                 ?: return@forEach
-            if (output.values.any { it.title.equals(title, ignoreCase = true) }) return@forEach
             val link = anchor.attr("abs:href")
             val offerUrl = normalizeUrl(link, pageUrl) ?: return@forEach
             val details = currencyData(text)
